@@ -12,15 +12,15 @@ import static java.util.Map.Entry.comparingByValue;
 
 public class App {
     long solvePart1(final Stream<String> lines) {
-        final Map<Integer, Integer> idOccurances = new HashMap<>();
-        lines.forEach(s -> idOccurances.merge(Integer.parseInt(s), 1, Integer::sum));
-        return idOccurances.entrySet().stream().sorted(reverseOrder(comparingByValue())).limit(3).mapToLong(Map.Entry::getKey).reduce((a, b) -> a * b).orElseThrow();
+        final Map<Integer, Integer> idOccurrences = new HashMap<>();
+        lines.forEach(s -> idOccurrences.merge(Integer.parseInt(s), 1, Integer::sum));
+        return idOccurrences.entrySet().stream().sorted(reverseOrder(comparingByValue())).limit(3).mapToLong(Map.Entry::getKey).reduce((a, b) -> a * b).orElseThrow();
     }
 
     long solvePart2(final Stream<String> lines) {
-        final Map<Integer, Integer> idOccurances = new HashMap<>();
-        lines.forEach(s -> idOccurances.merge(Integer.parseInt(s), 1, Integer::sum));
-        return idOccurances.entrySet().stream().sorted(comparingByValue()).limit(3).mapToLong(Map.Entry::getKey).reduce((a, b) -> a * b).orElseThrow();
+        final Map<Integer, Integer> idOccurrences = new HashMap<>();
+        lines.forEach(s -> idOccurrences.merge(Integer.parseInt(s), 1, Integer::sum));
+        return idOccurrences.entrySet().stream().sorted(comparingByValue()).limit(3).mapToLong(Map.Entry::getKey).reduce((a, b) -> a * b).orElseThrow();
     }
 
     static void main(final String[] args) throws IOException {
