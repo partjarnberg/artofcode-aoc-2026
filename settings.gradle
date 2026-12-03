@@ -1,0 +1,14 @@
+rootProject.name = 'artofcode-aoc-2026'
+
+// IntelliJ loads every Java day. Docker selects just one with -Pday=NN.
+def javaDays = ['01']
+def selectedDay = providers.gradleProperty('day').orNull
+if (selectedDay != null && !javaDays.contains(selectedDay)) {
+    throw new GradleException("Unknown Java day '${selectedDay}'. Available days: ${javaDays.join(', ')}")
+}
+
+def includedDays = selectedDay == null ? javaDays : [selectedDay]
+includedDays.each { day ->
+    include "day${day}"
+    project(":day${day}").projectDir = file("days/${day}/manual")
+}

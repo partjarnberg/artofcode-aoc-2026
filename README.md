@@ -4,6 +4,125 @@
 
 **Alla deltagare visas på sajten.** När din första push har registrerats visas ditt namn, din presentation och repolänk på förstasidan. Du behöver ingen färdig lösning. Att bara gå med i AoC-listan registrerar dig inte här.
 
+## Java i IntelliJ
+
+**Dag 1 använder Java 25, Gradle 9.9.3 och JUnit Jupiter.**
+Öppna repots rot i IntelliJ och importera `settings.gradle` som ett Gradle-projekt
+(om det redan är öppet: välj **Link Gradle Project** i Gradle-fönstret).
+Välj **JDK 25** som Project SDK och som **Gradle JVM** under
+Settings → Build, Execution, Deployment → Build Tools → Gradle.
+Använd Gradle-wrappern som följer med repot; Gradle behöver inte installeras separat.
+
+1. Spara dina privata indata för dag 1 i `.private/inputs/01.txt`.
+2. Skriv lösningen i dagens `src/App.java`, i `solvePart1` och `solvePart2`.
+3. Välj **Dag 01 – del 1** eller **Dag 01 – del 2** bland körkonfigurationerna i IntelliJ.
+   De kör eller debuggar `App.main` i rätt Java-modul med argument som
+   `--part 1 --input .private/inputs/01.txt`. Programmet läser filen direkt;
+   IntelliJs **Redirect input** är avstängt.
+
+| Dag | Gradle-modul | Kod | Tester |
+| --- | --- | --- | --- |
+| 1 | `day01` | [App.java](days/01/manual/src/App.java) | [AppTest.java](days/01/manual/tests/AppTest.java) |
+
+Varje dag har egen `App`, `tests/`, `build.gradle` och Dockerfile.
+Körinstruktionerna för dag 1 finns här i huvud-README:n.
+Modulerna är separata och kan därför använda samma klassnamn.
+Gemensamma språkversioner, testberoenden och källkodsmappar finns i rotens `build.gradle`.
+Du skriver själv pusselalgoritmerna i `solvePart1` och `solvePart2`.
+
+Från repots rot:
+
+```sh
+./gradlew build
+./gradlew -q :day01:run --args="--part 1 --input .private/inputs/01.txt"
+./gradlew :day01:test
+```
+
+Installera Java 25 med Homebrew och välj den i terminalsessionen:
+
+```sh
+brew install openjdk@25
+export JAVA_HOME="$(brew --prefix openjdk@25)/libexec/openjdk.jdk/Contents/Home"
+export PATH="$JAVA_HOME/bin:$PATH"
+java -version
+```
+
+Lägg de två `export`-raderna i `~/.zshrc` om Java 25 ska vara standard även i
+nya terminalfönster. Ersätt eventuell tidigare inställning av `JAVA_HOME`.
+Du behöver inte avinstallera Java 27.
+
+I IntelliJ väljer du **Project Structure → SDKs → Add JDK from disk** om JDK 25
+inte redan finns i listan. På en Mac med Apple Silicon och vanlig Homebrew-installation
+är sökvägen `/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home`.
+Välj sedan JDK 25 som både Project SDK och Gradle JVM och ladda om Gradle-projektet.
+
+[Homebrews installationsinformation](https://formulae.brew.sh/formula/openjdk@25).
+
+`./gradlew build` kompilerar de Java-dagar som ingår i `settings.gradle` och kör
+deras tester. För dag 1 finns tester för båda delarna i `tests/AppTest.java`.
+
+### Docker
+
+Kör kommandona från **repots rot**:
+
+```sh
+docker build -f days/01/manual/Dockerfile -t advent-2026-day01 .
+docker run --rm -i advent-2026-day01 --part 1 < .private/inputs/01.txt
+docker run --rm -i advent-2026-day01 --part 2 < .private/inputs/01.txt
+```
+
+På macOS behöver Docker-klienten en motor, exempelvis Colima eller Docker Desktop.
+`docker version` ska visa både Client och Server. Om bara klienten finns, kan du
+installera och starta Colima via Homebrew:
+
+```sh
+brew install colima docker-buildx
+mkdir -p "$HOME/.docker/cli-plugins"
+ln -sfn "$(brew --prefix)/lib/docker/cli-plugins/docker-buildx" "$HOME/.docker/cli-plugins/docker-buildx"
+colima start --cpu 4 --memory 8
+docker version
+docker buildx version
+```
+
+Minnet anges i GiB; 8 GiB ger utrymme för native-kompileringen. Colima startar en
+Linux-VM och kopplar Docker-klienten till den. Stoppa den med `colima stop` när du
+är klar. Du behöver inte skapa `/var/run/docker.sock` manuellt.
+
+[Colimas dokumentation](https://github.com/abiosoft/colima#usage) ·
+[Buildx via Homebrew](https://formulae.brew.sh/formula/docker-buildx).
+
+**Docker bygger en native-binär
+med GraalVM Community 25i6 (Java 25)** och kör den utan JVM. Bygg- och körbilderna
+stöder både Apple Silicon (`arm64`) och `amd64`. Native-bygget tar längre tid;
+under utveckling använder du vanliga Gradle-körningar och Java-debuggern i IntelliJ.
+GraalVM behövs bara inne i Docker och behöver inte installeras lokalt.
+Utan `--input` läser Java stdin, tar vald del via `--part 1` eller `--part 2`
+och skriver svaret till stdout, enligt sajtens körkontrakt. Docker använder detta
+upplägg med `< inputfil`. Lokalt kan du lägga till `--input sökväg` för att öppna
+en fil direkt. De två IntelliJ-körningarna för dag 1 använder den möjligheten och behöver
+ingen stdin-omdirigering. För en egen `App`-konfiguration: ange till exempel
+`--part 2 --input .private/inputs/01.txt`, använd repots rot som working directory
+och stäng av **Redirect input**.
+
+[GraalVMs containerbilder](https://www.graalvm.org/docs/getting-started/container-images/).
+
+Källkoden ligger i `src/` och testerna separat i `tests/`, enligt Julstöks analysstruktur.
+Ingen `solution.json` behövs. `.private/`, byggartefakter och lokala IDE-inställningar ignoreras
+av Git och Docker. Lägg därför alltid riktiga indata i `.private/inputs/`.
+Publiceringsflödet skiljer inte en mall från en färdig lösning: pusha dagskoden när den
+är redo. AoC-godkännandet styr när den kan analyseras.
+
+Varje Dockerfile kopierar bara sin egen dags `manual/`-mapp och de gemensamma
+Gradle-filerna. Flaggan `-Pday=01` (eller aktuell dag) begränsar vilka moduler
+Gradle laddar. Övriga dagars kod behövs alltså inte för att bygga dagens image.
+Utan flaggan laddar IntelliJ och Gradle alla Java-dagar som anges i `settings.gradle`.
+
+För nästa Java-dag: kopiera en dags `manual/`-struktur, lägg till dagnumret i
+`javaDays` i `settings.gradle`, ändra dagsnumret i den nya Dockerfilen och
+körkonfigurationerna och börja med tomma lösningsmetoder. Befintliga Dockerfiles
+behöver inte ändras. Dagar med andra språk använder sina egna byggverktyg och
+ska inte läggas till i `javaDays`.
+
 ## Registrera dig i tre steg
 
 Du kan göra hela registreringen i webbläsaren. [Haka på](https://aoc.artofcode.se/kom-igang/) visar samma steg med årsväljare och kopierbar gruppkod.

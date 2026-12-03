@@ -1,0 +1,48 @@
+plugins {
+    id 'base'
+}
+
+subprojects {
+    apply plugin: 'application'
+
+    repositories {
+        mavenCentral()
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+    }
+
+    // Keep tests outside src/ so they are not counted as solution code.
+    sourceSets {
+        main {
+            java.srcDirs = ['src']
+            resources.srcDirs = []
+        }
+        test {
+            java.srcDirs = ['tests']
+            resources.srcDirs = []
+        }
+    }
+
+    dependencies {
+        testImplementation platform('org.junit:junit-bom:6.0.1')
+        testImplementation 'org.junit.jupiter:junit-jupiter'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+
+    tasks.named('test') {
+        useJUnitPlatform()
+    }
+
+    tasks.named('run', JavaExec) {
+        standardInput = System.in
+        workingDir = rootProject.projectDir
+    }
+}

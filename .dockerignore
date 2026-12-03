@@ -8,3 +8,14 @@ __pycache__/
 .venv/
 *.log
 .DS_Store
+
+# Java, Gradle and local IntelliJ files
+.gradle/
+**/.gradle/
+build/
+**/build/
+out/
+**/out/
+.idea/
+*.iml
+*.class
