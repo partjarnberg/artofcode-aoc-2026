@@ -1,0 +1,12 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Dag 02 – del 1" type="Application" factoryName="Application">
+    <option name="ALTERNATIVE_JRE_PATH" value="homebrew-25" />
+    <option name="ALTERNATIVE_JRE_PATH_ENABLED" value="true" />
+    <option name="MAIN_CLASS_NAME" value="App" />
+    <module name="artofcode-aoc-2026.day02.main" />
+    <option name="PROGRAM_PARAMETERS" value="--part 1 --input .private/inputs/02.txt" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
