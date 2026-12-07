@@ -10,51 +10,47 @@ import java.util.stream.Stream;
 import static java.lang.Long.parseLong;
 import static java.lang.Long.toOctalString;
 import static java.util.Arrays.stream;
+import static java.util.List.of;
 import static java.util.stream.Collectors.joining;
 
 public class App {
 
     static class MicroWave {
-        private String number;
+        private String display;
 
         MicroWave () {
             this("0");
         }
 
-        MicroWave(final String number) {
-            this.number = number;
+        MicroWave(final String display) {
+            this.display = display;
         }
 
         void push(final String button) {
             switch (button) {
-                case "[oct]" -> number = toOctalString(getNumber());
+                case "[oct]" -> display = toOctalString(getDisplayAsDigits());
                 case "[bksp]" -> {
-                    if (number.length() <= 1) {
-                        number = "0";
-                    } else {
-                        number = number.substring(0, number.length() - 1);
-                    }
+                    if (display.length() <= 1)
+                        display = "0";
+                    else
+                        display = display.substring(0, display.length() - 1);
                 }
                 case String text when text.matches("\\[[0-9]+]") -> {
                     final String factor = text.substring(1, text.length() - 1);
-                    if (number.equals("0")) {
-                        number = factor;
-                    } else {
-                        number += factor;
-                    }
+                    display = display.equals("0") ? factor : display + factor;
                 }
                 case String text when text.matches("\\[\\*[0-9]+]") -> {
                     final String factor = text.substring(2, text.length() - 1);
-                    number = Long.toString(getNumber() * parseLong(factor));
+                    display = Long.toString(getDisplayAsDigits() * parseLong(factor));
                 }
                 case String text when text.matches("\\[/[0-9]+]") -> {
                     final String factor = text.substring(2, text.length() - 1);
-                    number = Long.toString(Math.floorDiv(getNumber(), parseLong(factor)));
+                    display = Long.toString(Math.floorDiv(getDisplayAsDigits(), parseLong(factor)));
                 }
                 case String text when text.matches("\\[[0-9]+->[0-9]+]") -> {
                     final String[] parts = text.substring(1, text.length() - 1).split("->");
                     final String from = parts[0],  to = parts[1];
-                    number = number.replace(from, to);
+                    display = display.replace(from, to);
                 }
                 default -> throw new IllegalArgumentException(
                         "Unknown instruction: " + button
@@ -62,12 +58,12 @@ public class App {
             }
         }
 
-        Long getNumber() {
-            return parseLong(number);
+        Long getDisplayAsDigits() {
+            return parseLong(display);
         }
 
         String getDisplay() {
-            return number;
+            return display;
         }
     }
 
@@ -78,12 +74,12 @@ public class App {
 
         final Stream<List<String>> pairs = buttons.stream()
                 .flatMap(first -> buttons.stream()
-                        .map(second -> List.of(first, second)));
+                        .map(second -> of(first, second)));
 
         final Stream<List<String>> triples = buttons.stream()
                 .flatMap(first -> buttons.stream()
                         .flatMap(second -> buttons.stream()
-                                .map(third -> List.of(first, second, third))));
+                                .map(third -> of(first, second, third))));
 
         final List<List<String>> combinations = Stream.of(singles, pairs, triples)
                 .flatMap(stream -> stream)
@@ -92,17 +88,15 @@ public class App {
         return combinations.stream().mapToLong(buttonPresses -> {
             final MicroWave microWave = new MicroWave();
             buttonPresses.forEach(microWave::push);
-            return microWave.getNumber();
+            return microWave.getDisplayAsDigits();
         }).distinct().sum();
     }
 
     long solvePart2(final Stream<String> lines) {
         final List<String> buttons = stream(lines.collect(joining()).split(" ")).toList();
 
-        final TreeSet<String> visited = new TreeSet<>();
-        final Queue<String> queue = new LinkedList<>();
-        visited.add("0");
-        queue.add("0");
+        final TreeSet<String> visited = new TreeSet<>(of("0"));
+        final Queue<String> queue = new LinkedList<>(of("0"));
 
         do {
             final String display = queue.poll();
