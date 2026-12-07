@@ -6,29 +6,31 @@
 
 ## Java i IntelliJ
 
-**Dag 1 och 2 använder Java 25, Gradle 9.9.3 och JUnit Jupiter.**
+**Dag 1, 2, 3 och 5 använder Java 25, Gradle 9.9.3 och JUnit Jupiter.**
 Öppna repots rot i IntelliJ och importera `settings.gradle` som ett Gradle-projekt
 (om det redan är öppet: välj **Link Gradle Project** i Gradle-fönstret).
 Välj **JDK 25** som Project SDK och som **Gradle JVM** under
 Settings → Build, Execution, Deployment → Build Tools → Gradle.
 Använd Gradle-wrappern som följer med repot; Gradle behöver inte installeras separat.
 
-1. Spara dina privata indata i `.private/inputs/01.txt` för dag 1 eller
-   `.private/inputs/02.txt` för dag 2.
+1. Spara dagens privata indata i `.private/inputs/NN.txt`, med tvåsiffrigt dagnummer.
+   För dag 5 använder du `.private/inputs/05.txt`.
 2. Skriv lösningen i dagens `src/App.java`, i `solvePart1` och `solvePart2`.
-3. Välj dagens körkonfiguration, exempelvis **Dag 02 – del 1** eller
-   **Dag 02 – del 2**, i IntelliJ. Ladda om Gradle-projektet när en ny dag har lagts till.
+3. Välj dagens körkonfiguration, exempelvis **Dag 05 – del 1** eller
+   **Dag 05 – del 2**, i IntelliJ. Ladda om Gradle-projektet när en ny dag har lagts till.
    Konfigurationerna kör eller debuggar `App.main` i rätt Java-modul med argument som
-   `--part 1 --input .private/inputs/02.txt`. Programmet läser filen direkt;
+   `--part 1 --input .private/inputs/05.txt`. Programmet läser filen direkt;
    IntelliJs **Redirect input** är avstängt.
 
 | Dag | Gradle-modul | Kod | Tester |
 | --- | --- | --- | --- |
 | 1 | `day01` | [App.java](days/01/manual/src/App.java) | [AppTest.java](days/01/manual/tests/AppTest.java) |
 | 2 | `day02` | [App.java](days/02/manual/src/App.java) | [AppTest.java](days/02/manual/tests/AppTest.java) |
+| 3 | `day03` | [App.java](days/03/manual/src/App.java) | [AppTest.java](days/03/manual/tests/AppTest.java) |
+| 5 | `day05` | [App.java](days/05/manual/src/App.java) | [AppTest.java](days/05/manual/tests/AppTest.java) |
 
 Varje dag har egen `App`, `tests/`, `build.gradle` och Dockerfile.
-Körinstruktionerna för båda dagarna finns här i huvud-README:n.
+Körinstruktionerna för Java-dagarna finns här i huvud-README:n.
 Modulerna är separata och kan därför använda samma klassnamn.
 Gemensamma språkversioner, testberoenden och källkodsmappar finns i rotens `build.gradle`.
 Du skriver själv pusselalgoritmerna i `solvePart1` och `solvePart2`.
@@ -43,6 +45,11 @@ Från repots rot:
 ./gradlew -q :day02:run --args="--part 1 --input .private/inputs/02.txt"
 ./gradlew -q :day02:run --args="--part 2 --input .private/inputs/02.txt"
 ./gradlew :day02:test
+
+./gradlew :day05:build
+./gradlew -q :day05:run --args="--part 1 --input .private/inputs/05.txt"
+./gradlew -q :day05:run --args="--part 2 --input .private/inputs/05.txt"
+./gradlew :day05:test
 ```
 
 Installera Java 25 med Homebrew och välj den i terminalsessionen:
@@ -66,11 +73,10 @@ Välj sedan JDK 25 som både Project SDK och Gradle JVM och ladda om Gradle-proj
 [Homebrews installationsinformation](https://formulae.brew.sh/formula/openjdk@25).
 
 `./gradlew build` kompilerar de Java-dagar som ingår i `settings.gradle` och kör
-deras tester. För dag 1 finns tester för båda delarna i `tests/AppTest.java`.
-För dag 2 finns två testmallar med `@Disabled`. Fyll i egna testdata och
+deras tester. Dagens tester finns i `tests/AppTest.java`.
+För dag 5 finns två testmallar med `@Disabled`. Fyll i egna testdata och
 förväntade svar och ta bort `@Disabled` när respektive test är redo.
-Lösningsmetoderna för dag 2 är tomma och avbryter med `Part 1/2 is not implemented yet.`
-fram till att du har skrivit din lösning.
+IntelliJ-konfigurationen **Dag 05 – tester** kör Gradle-tasken `:day05:test`.
 
 ### Docker
 
@@ -84,6 +90,10 @@ docker run --rm -i advent-2026-day01 --part 2 < .private/inputs/01.txt
 docker build -f days/02/manual/Dockerfile -t advent-2026-day02 .
 docker run --rm -i advent-2026-day02 --part 1 < .private/inputs/02.txt
 docker run --rm -i advent-2026-day02 --part 2 < .private/inputs/02.txt
+
+docker build -f days/05/manual/Dockerfile -t advent-2026-day05 .
+docker run --rm -i advent-2026-day05 --part 1 < .private/inputs/05.txt
+docker run --rm -i advent-2026-day05 --part 2 < .private/inputs/05.txt
 ```
 
 På macOS behöver Docker-klienten en motor, exempelvis Colima eller Docker Desktop.
@@ -114,7 +124,7 @@ GraalVM behövs bara inne i Docker och behöver inte installeras lokalt.
 Utan `--input` läser Java stdin, tar vald del via `--part 1` eller `--part 2`
 och skriver svaret till stdout, enligt sajtens körkontrakt. Docker använder detta
 upplägg med `< inputfil`. Lokalt kan du lägga till `--input sökväg` för att öppna
-en fil direkt. IntelliJ-körningarna för båda dagarna använder den möjligheten och behöver
+en fil direkt. IntelliJ-körningarna för Java-dagarna använder den möjligheten och behöver
 ingen stdin-omdirigering. För en egen `App`-konfiguration: ange till exempel
 `--part 2 --input .private/inputs/01.txt`, använd repots rot som working directory
 och stäng av **Redirect input**.

@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Dag 05 – del 1" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="App" />
+    <module name="artofcode-aoc-2026.day05.main" />
+    <option name="PROGRAM_PARAMETERS" value="--part 1 --input .private/inputs/05.txt" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

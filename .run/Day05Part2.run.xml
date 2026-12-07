@@ -1,0 +1,12 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Dag 05 – del 2" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="App" />
+    <module name="artofcode-aoc-2026.day05.main" />
+    <option name="PROGRAM_PARAMETERS" value="--part 2 --input .private/inputs/05.txt" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="REDIRECT_INPUT" value="false" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
