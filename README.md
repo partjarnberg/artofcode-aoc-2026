@@ -138,6 +138,76 @@ körkonfigurationerna och börja med tomma lösningsmetoder. Befintliga Dockerfi
 behöver inte ändras. Dagar med andra språk använder sina egna byggverktyg och
 ska inte läggas till i `javaDays`.
 
+## TypeScript · dag 4
+
+Dag 4 är ett eget npm-projekt i `days/04/manual/`, med **Node.js 26 och TypeScript**.
+Den använder inte Gradle och ska inte läggas till i `javaDays`.
+Versionerna för byggberoenden är låsta i `package-lock.json`; ingen global
+TypeScript-installation behövs.
+
+1. Spara dina privata indata i `.private/inputs/04.txt` i repots rot.
+2. Skriv lösningen i [solution.ts](days/04/manual/src/solution.ts), i `solvePart1`
+   och `solvePart2`. Du får raderna som en `string[]`, med blankrader och mellanslag bevarade.
+3. Lägg egna testdata och förväntade svar i [solution.test.ts](days/04/manual/tests/solution.test.ts).
+   Ta bort `.skip` på respektive test när det är redo. De två testmallarna körs inte ännu.
+
+Från **repots rot**:
+
+```sh
+npm --prefix days/04/manual ci
+npm --prefix days/04/manual run build
+npm --prefix days/04/manual run --silent part1
+npm --prefix days/04/manual run --silent part2
+npm --prefix days/04/manual test
+```
+
+`part1` och `part2` bygger om före varje körning och läser automatiskt
+`.private/inputs/04.txt`. Innan du skrivit lösningen avbryter programmet med
+`Part 1/2 is not implemented yet.`. Om du kör terminalen från `days/04/manual/`
+kan du utelämna `--prefix days/04/manual` i kommandona.
+
+I IntelliJ öppnar du dagens [package.json](days/04/manual/package.json) och kör
+`part1`, `part2` eller `test` med körikonen bredvid respektive npm-script.
+Det kräver JavaScript/TypeScript-stöd i din IntelliJ-installation. Välj Node.js 26
+som interpreter om IDE:n frågar; terminalkommandona fungerar också direkt.
+
+[main.ts](days/04/manual/src/main.ts) hanterar argument, inläsning och utskrift.
+Utan `--input` läser den stdin, precis som Java-dagarna. Exempel med stdin:
+
+```sh
+npm --prefix days/04/manual run --silent start -- --part 1 < .private/inputs/04.txt
+```
+
+`--input` räknas från programmets arbetskatalog. npm kör scripts från dagens
+paketmapp, så en explicit filsökväg till privat input blir `../../../.private/inputs/04.txt`.
+De färdiga `part1`- och `part2`-kommandona har redan rätt sökväg.
+Svaret skrivs till stdout och fel till stderr. Lösningsfunktionerna kan returnera
+`number` eller `bigint`; använd `bigint` om du behöver exakt heltalsaritmetik
+över `Number.MAX_SAFE_INTEGER`.
+
+### Bygg och kör dag 4 med Docker
+
+Från **repots rot**:
+
+```sh
+docker build -f days/04/manual/Dockerfile -t advent-2026-day04 .
+docker run --rm -i advent-2026-day04 --part 1 < .private/inputs/04.txt
+docker run --rm -i advent-2026-day04 --part 2 < .private/inputs/04.txt
+```
+
+Docker bygger TypeScript till JavaScript och kör testerna. Körimagen innehåller
+Node.js och den kompilerade lösningen. Upplägget använder bara Nodes inbyggda
+funktioner vid körning; TypeScript och Node-typerna behövs enbart vid bygget.
+Privata indata skickas in först vid körning.
+
+Källkoden ligger i `src/`, testerna i `tests/` och genererad JavaScript i `dist/`.
+`node_modules/` och `dist/` ignoreras av Git och Docker. Analysen läser TypeScript-koden
+i `src/`; du behöver ingen `solution.json`. Pusha när lösningen är redo.
+
+[TypeScripts modulinställningar](https://www.typescriptlang.org/tsconfig/module.html) ·
+[Nodes testverktyg](https://nodejs.org/api/test.html) ·
+[Nodes Dockerbilder](https://github.com/nodejs/docker-node).
+
 ## Registrera dig i tre steg
 
 Du kan göra hela registreringen i webbläsaren. [Haka på](https://aoc.artofcode.se/kom-igang/) visar samma steg med årsväljare och kopierbar gruppkod.

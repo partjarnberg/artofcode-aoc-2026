@@ -1,0 +1,21 @@
+{
+  "name": "advent-2026-day04-manual",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prestart": "npm run build --silent",
+    "start": "node --enable-source-maps dist/src/main.js",
+    "part1": "npm run --silent start -- --part 1 --input ../../../.private/inputs/04.txt",
+    "part2": "npm run --silent start -- --part 2 --input ../../../.private/inputs/04.txt",
+    "test": "npm run build --silent && node --test dist/tests/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}

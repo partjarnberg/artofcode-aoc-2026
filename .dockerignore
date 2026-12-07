@@ -19,3 +19,8 @@ out/
 .idea/
 *.iml
 *.class
+
+# TypeScript build output and dependencies at any depth
+**/node_modules/
+dist/
+**/dist/
