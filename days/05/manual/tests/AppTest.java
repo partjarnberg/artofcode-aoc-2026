@@ -28,10 +28,4 @@ public class AppTest {
         assertEquals("9393", microWave.getDisplay());
         assertEquals(9393L, microWave.getNumber());
     }
-
-    @Test
-    @Disabled("Fyll i egna testdata och förväntat svar för del 2.")
-    void testPart2() {
-        fail("Ersätt med ett test av solvePart2.");
-    }
 }
