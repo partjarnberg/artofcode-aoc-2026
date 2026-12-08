@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "plan": "node src/run.mjs --plan",
@@ -20,5 +22,7 @@
     "turndown": "7.2.2",
     "zod": "4.1.13"
   },
-  "devDependencies": { "wrangler": "4.171.1" }
+  "devDependencies": {
+    "wrangler": "4.171.1"
+  }
 }

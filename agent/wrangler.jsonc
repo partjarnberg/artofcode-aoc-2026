@@ -7,7 +7,9 @@
   "workers_dev": true,
   "vars": { "ENABLED": "false" },
   "triggers": { "crons": ["0 8 7-12 12 *"] },
-  "durable_objects": { "bindings": [{ "name": "STATE", "class_name": "AgentState" }] },
+  "durable_objects": {
+    "bindings": [{ "name": "STATE", "class_name": "AgentState" }],
+  },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentState"] }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
 }

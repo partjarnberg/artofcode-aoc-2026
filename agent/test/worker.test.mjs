@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/worker.mjs";
+import { AgentState } from "../src/agent-state.mjs";
+import { dispatchWorkflow } from "../src/github.mjs";
+
+function memoryStorage() {
+  const values = new Map();
+  const storage = {
+    get: async (key) => structuredClone(values.get(key)),
+    put: async (key, value) => values.set(key, structuredClone(value)),
+    transaction: async (handler) => handler(storage),
+  };
+  return storage;
+}
+
+test("Worker only dispatches once the schedule is enabled and within its year", async () => {
+  const calls = [];
+  const env = {
+    ENABLED: "true",
+    GITHUB_DISPATCH_TOKEN: "fixture",
+    STATE: {
+      idFromName: (name) => {
+        assert.equal(name, "2026");
+        return name;
+      },
+      get: () => ({
+        fetch: async (request) => {
+          calls.push(await request.json());
+          return Response.json({ dispatched: true });
+        },
+      }),
+    },
+  };
+  await worker.scheduled(
+    { scheduledTime: Date.parse("2026-12-09T08:00:00Z") },
+    { ...env, ENABLED: "false" },
+  );
+  await worker.scheduled(
+    { scheduledTime: Date.parse("2027-12-09T08:00:00Z") },
+    env,
+  );
+  assert.equal(calls.length, 0);
+  await worker.scheduled(
+    { scheduledTime: Date.parse("2026-12-09T08:00:00Z") },
+    env,
+  );
+  assert.deepEqual(calls, [{ date: "2026-12-09" }]);
+  assert.equal(
+    (
+      await worker.fetch(
+        new Request("https://worker/state", { method: "POST", body: "{}" }),
+        env,
+      )
+    ).status,
+    403,
+  );
+});
+
+test("dispatch claim persists across retries, including uncertain outcomes", async () => {
+  const storage = memoryStorage();
+  const first = new AgentState({ storage }, {});
+  assert.equal(await first.claimDispatch("dispatch:2026-12-09"), true);
+  const restarted = new AgentState({ storage }, {});
+  assert.equal(await restarted.claimDispatch("dispatch:2026-12-09"), false);
+  assert.equal(await restarted.claimDispatch("dispatch:2026-12-10"), true);
+});
+
+test("state refactor preserves approved days, budget, publication and audit data", async () => {
+  const storage = memoryStorage();
+  const saved = {
+    spent: 819594,
+    reservations: {},
+    models: {},
+    approved: [1, 2],
+    attempts: {},
+    published: "a".repeat(40),
+    lease: null,
+    reconciledRejectedRun: { reason: "historical audit" },
+  };
+  await storage.put("day:7", saved);
+  const object = new AgentState({ storage }, {});
+  const response = await object.updateDay({ day: 7, op: "status" }, "123");
+  assert.deepEqual(await response.json(), saved);
+  assert.deepEqual(await storage.get("day:7"), saved);
+  await object.updateDay({ day: 8, op: "claim" }, "123");
+  assert.deepEqual(await storage.get("day:7"), saved);
+  assert.equal((await storage.get("day:8")).lease.run, "123");
+});
+
+test("GitHub dispatch targets the intended workflow, branch and inputs", async () => {
+  await dispatchWorkflow(
+    "agent.yml",
+    "fixture",
+    { live: "true" },
+    async (url, options) => {
+      assert.equal(
+        url,
+        "https://api.github.com/repos/partjarnberg/artofcode-aoc-2026/actions/workflows/agent.yml/dispatches",
+      );
+      assert.deepEqual(JSON.parse(options.body), {
+        ref: "main",
+        inputs: { live: "true" },
+      });
+      assert.equal(options.headers.Authorization, "Bearer fixture");
+      assert.equal(options.redirect, "error");
+      return new Response(null, { status: 204 });
+    },
+  );
+});

@@ -1,28 +1,78 @@
-// Runs on the GitHub runner even in plan mode; no model, AoC or personal input.
-import assert from 'node:assert/strict';
-import {mkdtemp,chmod,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import path from 'node:path';
-import {config} from '../src/core.mjs';
-import {execute,writeSource,testSolution,solve} from '../src/files.mjs';
-const root=await mkdtemp(path.join(tmpdir(),'aoc-docker-'));
-// The unprivileged container user must be able to traverse the mounted fixture.
-await chmod(root,0o755);
-try {
-  assert.equal((await execute('docker',['pull',config.pythonImage],{timeout:180000})).code,0,'Python image must be available.');
-  await writeSource(root,'src/main.py','import sys\nprint(sum(map(int, sys.stdin.read().split())) * int(sys.argv[2]))\n');
-  await writeSource(root,'tests/test_solution.py',`import os
-import unittest
-class IsolationTest(unittest.TestCase):
-    def test_isolation(self):
-        self.assertEqual(os.getuid(), 65532)
-        for key in ('ANTHROPIC_API_KEY', 'AOC_SESSION', 'GH_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN'):
-            self.assertNotIn(key, os.environ)
-        with self.assertRaises(OSError):
-            open('/app/forbidden.txt', 'w')
-`);
-  assert.equal((await testSolution(root)).passed,true,'Synthetic tests must run in the restricted container.');
-  assert.equal(await solve(root,1,'4\n7\n'),'11');
-  assert.equal(await solve(root,2,'4\n7\n'),'22');
-  console.log('Docker isolation, tests, stdin and both CLI parts passed using synthetic input.');
-} finally {await rm(root,{recursive:true,force:true});}
+import assert from "node:assert/strict";
+import { mkdtemp, chmod, cp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { languages } from "../src/languages.mjs";
+import {
+  pullImage,
+  testSolution,
+  solve,
+  runInContainer,
+} from "../src/container.mjs";
+import { execute } from "../src/process.mjs";
+import { exportSolution } from "../src/files.mjs";
+
+for (const [id, language] of Object.entries(languages)) {
+  const root = await mkdtemp(path.join(tmpdir(), `aoc-${id}-`));
+  const workspace = path.join(root, "work");
+  const image = `aoc-agent-smoke-${id}`;
+  try {
+    await chmod(root, 0o755);
+    await cp(new URL(`./fixtures/${id}`, import.meta.url), workspace, {
+      recursive: true,
+    });
+    await pullImage(language);
+    assert.equal(
+      (await testSolution(workspace, language)).passed,
+      true,
+      `${id}: tests and isolation`,
+    );
+    assert.equal(await solve(workspace, 1, "4\n7\n", language), "11");
+    assert.equal(await solve(workspace, 2, "4\n7\n", language), "22");
+    const uid = await runInContainer(workspace, language, ["id", "-u"]);
+    assert.equal(uid.stdout.trim(), "65532", `${id}: unprivileged user`);
+    const target = path.join(root, "days/09/agent");
+    await exportSolution({
+      source: workspace,
+      target,
+      language,
+      parts: [1, 2],
+      metadata: { models: [] },
+      privateTexts: [],
+    });
+    const built = await execute(
+      "docker",
+      ["build", "-f", path.join(target, "Dockerfile"), "-t", image, root],
+      { timeout: 180_000 },
+    );
+    assert.equal(
+      built.code,
+      0,
+      `${id}: exported Dockerfile must build: ${built.stderr}`,
+    );
+    for (const part of [1, 2]) {
+      const result = await execute(
+        "docker",
+        [
+          "run",
+          "--rm",
+          "--network",
+          "none",
+          "-i",
+          image,
+          "--part",
+          String(part),
+        ],
+        { input: "4\n7\n" },
+      );
+      assert.equal(result.code, 0, result.stderr);
+      assert.equal(result.stdout.trim(), String(11 * part));
+    }
+    console.log(
+      `${language.name}: isolation, tests, stdin, both parts and exported Docker image passed.`,
+    );
+  } finally {
+    await execute("docker", ["image", "rm", "--force", image]);
+    await rm(root, { recursive: true, force: true });
+  }
+}

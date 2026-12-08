@@ -1,87 +1,269 @@
-import {readFile,mkdir,writeFile,cp,access} from 'node:fs/promises';
-import path from 'node:path';
-import {fileURLToPath} from 'node:url';
-import {config,availableDays,report,BUDGET,REQUEST_RESERVE} from './core.mjs';
-import {stateClient} from './state-client.mjs';
-import {Aoc} from './aoc.mjs';
-import {startModelProxy} from './model-proxy.mjs';
-import {execute,testSolution,solve,exportSolution} from './files.mjs';
-import {runSolver} from './solver.mjs';
-import {publicErrorCode} from './errors.mjs';
+import { readFile, mkdir, writeFile, cp, access } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  config,
+  availableDays,
+  report,
+  reservedCost,
+  requireAvailableBudget,
+} from "./core.mjs";
+import { stateClient } from "./state-client.mjs";
+import { Aoc } from "./aoc.mjs";
+import { startModelProxy } from "./model-proxy.mjs";
+import { exportSolution } from "./files.mjs";
+import { pullImage, testSolution, solve } from "./container.mjs";
+import { languageForDay, loadInstructions } from "./languages.mjs";
+import { runSolver } from "./solver.mjs";
+import { publicErrorCode } from "./errors.mjs";
 
-const root=fileURLToPath(new URL('../../',import.meta.url));
-const mode=process.argv[2];
-if(!['--plan','--live','--status'].includes(mode)) throw new Error('Usage: node agent/src/run.mjs --plan|--status|--live');
-const days=availableDays();
-if(mode==='--plan') {
-  console.log(`Year ${config.year}; available days: ${days.join(', ')||'none'}; model ${config.model}; budget at most $5 per puzzle, shared by both parts and reruns.`);
-  console.log('Plan only: no model calls, AoC requests, submissions or pushes.');
-} else if(mode==='--status') {
-  const state=stateClient(process.env.AGENT_WORKER_URL);
-  for(const day of days) {
-    const s=await state(day,'status');
-    console.log(JSON.stringify({day,spentUsd:s.spent/1e6,reservedUsd:Object.values(s.reservations).reduce((sum,r)=>sum+r.amount,0)/1e6,
-      acceptedParts:s.approved,publishedCommit:s.published,attempts:Object.fromEntries(Object.entries(s.attempts).map(([part,attempts])=>[part,attempts.length])),
-      cooldownUntil:s.nextSubmissionAt?new Date(s.nextSubmissionAt).toISOString():null}));
+const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+const privateRoot = path.join(repositoryRoot, ".private/agent");
+const planPath = path.join(privateRoot, "publish-plan.json");
+
+async function main(mode) {
+  const days = availableDays();
+  switch (mode) {
+    case "--plan":
+      return printPlan(days);
+    case "--status":
+      return printStatus(days);
+    case "--live":
+      return solveReleasedDays(days);
+    default:
+      throw new Error("Usage: node agent/src/run.mjs --plan|--status|--live");
   }
-} else {
-  await live();
 }
-async function live() {
-  if(process.env.GITHUB_ACTIONS!=='true') throw new Error('Live runs are restricted to GitHub Actions.');
-  for(const name of ['ANTHROPIC_API_KEY','AOC_SESSION','AGENT_WORKER_URL']) if(!process.env[name]) throw new Error(`Missing ${name}.`);
-  const manifest=JSON.parse(await readFile(path.join(root,'advent.json'),'utf8'));
-  if(manifest.year!==2026 || String(manifest.aoc_user_id)!=='1487429') throw new Error('Unexpected advent.json account or year.');
-  const state=stateClient(process.env.AGENT_WORKER_URL);
-  if(!days.length) {console.log('No puzzles released in the configured range.');return;}
-  // Verify the cookie's account before reading input, spending money or submitting answers.
-  await new Aoc({day:days[0],session:process.env.AOC_SESSION,state}).verifyAccount(manifest.aoc_user_id);
-  const privateRoot=path.join(root,'.private/agent');await mkdir(privateRoot,{recursive:true});
-  const planPath=path.join(privateRoot,'publish-plan.json');const plan=[];
-  await writeFile(planPath,'[]\n');
-  const pulled=await execute('docker',['pull',config.pythonImage],{timeout:180000});
-  if(pulled.code!==0) throw new Error('Python Docker image is unavailable.');
-  const readme=await readFile(path.join(root,'README.md'),'utf8');
-  const instructions=await readFile(new URL('../instructions/solve.md',import.meta.url),'utf8');
-  for(const day of days) {
-    const initial=await state(day,'claim');
-    if(initial.published) {await state(day,'release');console.log(`Day ${day}: already completed and published.`);continue;}
-    const dd=String(day).padStart(2,'0'),workspace=path.join(privateRoot,`work-${dd}`),staged=path.join(privateRoot,'publish',`days/${dd}/agent`);
-    const aoc=new Aoc({day,session:process.env.AOC_SESSION,state});let proxy,failure;
+
+function printPlan(days) {
+  console.log(
+    `Year ${config.year}; model ${config.model}; at most $${config.budgetUsdPerPuzzle} per puzzle, shared by both parts and reruns.`,
+  );
+  for (let day = config.firstDay; day <= config.lastDay; day++) {
+    console.log(
+      `Day ${day}: ${languageForDay(day).name}; ${days.includes(day) ? "released" : "not yet released"}.`,
+    );
+  }
+  console.log(
+    "Plan only: no model calls, AoC requests, submissions or pushes.",
+  );
+}
+
+async function printStatus(days) {
+  const state = stateClient(process.env.AGENT_WORKER_URL);
+  for (const day of days) {
+    const saved = await state(day, "status");
+    console.log(
+      JSON.stringify({
+        day,
+        language: languageForDay(day).name,
+        spentUsd: saved.spent / 1e6,
+        reservedUsd: reservedCost(saved) / 1e6,
+        acceptedParts: saved.approved,
+        publishedCommit: saved.published,
+        attempts: Object.fromEntries(
+          Object.entries(saved.attempts).map(([part, attempts]) => [
+            part,
+            attempts.length,
+          ]),
+        ),
+        cooldownUntil: saved.nextSubmissionAt
+          ? new Date(saved.nextSubmissionAt).toISOString()
+          : null,
+      }),
+    );
+  }
+}
+
+async function solveReleasedDays(days) {
+  const manifest = await checkLiveConfiguration();
+  const state = stateClient(process.env.AGENT_WORKER_URL);
+  const pending = await unpublishedDays(days, state);
+  if (!pending.length) {
+    console.log(
+      "All released puzzles are already published. No model or AoC calls needed.",
+    );
+    return;
+  }
+  const account = new Aoc({
+    day: pending[0],
+    session: process.env.AOC_SESSION,
+    state,
+  });
+  await account.verifyAccount(manifest.aoc_user_id);
+  await mkdir(privateRoot, { recursive: true });
+  await writeFile(planPath, "[]\n");
+  const readme = await readFile(path.join(repositoryRoot, "README.md"), "utf8");
+  const plan = [];
+  for (const day of pending) {
+    const completed = await solveDay({ day, state, readme, plan });
+    if (!completed) break;
+  }
+}
+
+async function checkLiveConfiguration() {
+  if (process.env.GITHUB_ACTIONS !== "true")
+    throw new Error("Live runs are restricted to GitHub Actions.");
+  for (const name of ["ANTHROPIC_API_KEY", "AOC_SESSION", "AGENT_WORKER_URL"]) {
+    if (!process.env[name]) throw new Error(`Missing ${name}.`);
+  }
+  const manifest = JSON.parse(
+    await readFile(path.join(repositoryRoot, "advent.json"), "utf8"),
+  );
+  if (
+    manifest.year !== config.year ||
+    String(manifest.aoc_user_id) !== "1487429"
+  ) {
+    throw new Error("Unexpected advent.json account or year.");
+  }
+  return manifest;
+}
+
+async function unpublishedDays(days, state) {
+  const pending = [];
+  for (const day of days) {
+    if ((await state(day, "status")).published)
+      console.log(`Day ${day}: already completed and published.`);
+    else pending.push(day);
+  }
+  return pending;
+}
+
+async function solveDay({ day, state, readme, plan }) {
+  const language = languageForDay(day);
+  const number = String(day).padStart(2, "0");
+  const workspace = path.join(privateRoot, `work-${number}`);
+  const home = path.join(privateRoot, `home-${number}`);
+  const staged = path.join(privateRoot, "publish", `days/${number}/agent`);
+  const aoc = new Aoc({ day, session: process.env.AOC_SESSION, state });
+  const initial = await state(day, "claim");
+  let proxy;
+  let failure;
+  try {
+    requireAvailableBudget(initial);
+    await pullImage(language);
+    await restorePublishedCode(number, workspace);
+    const instructions = await loadInstructions(language);
+    await aoc.getPage();
+    await aoc.input();
+    proxy = await startModelProxy({
+      day,
+      state,
+      apiKey: process.env.ANTHROPIC_API_KEY,
+      initialPromptIsPublic: true,
+    });
+    console.log(
+      `Day ${day}: started with ${language.name} and skills/${language.id}/SKILL.md.`,
+    );
+    await runSolver({
+      day,
+      language,
+      workspace,
+      home,
+      instructions,
+      readme,
+      aoc,
+      proxy,
+      state,
+    });
+  } catch (error) {
+    failure = error;
+  } finally {
     try {
-      if(initial.spent+Object.values(initial.reservations).reduce((sum,r)=>sum+r.amount,0)+REQUEST_RESERVE>BUDGET) throw new Error('budget_exhausted');
-      await mkdir(workspace,{recursive:true});
-      // Resume only your own previously published agent implementation, never manual solutions.
-      for(const folder of ['src','tests','README.md']) {
-        const source=path.join(root,`days/${dd}/agent`,folder);
-        if(await access(source).then(()=>true,()=>false)) await cp(source,path.join(workspace,folder),{recursive:true,dereference:false});
-      }
-      await aoc.getPage();await aoc.input();
-      // The first SDK prompt contains only the public README/instructions. Private
-      // puzzle data is supplied by tools in later turns, whose errors stay redacted.
-      proxy=await startModelProxy({day,state,apiKey:process.env.ANTHROPIC_API_KEY,initialPromptIsPublic:true});
-      console.log(`Day ${day}: autonomous solver started.`);
-      await runSolver({workspace,home:path.join(privateRoot,`home-${dd}`),instructions,readme,aoc,proxy,state,day});
-    } catch(error) {failure=error;}
-    finally {
-      try {await proxy?.close();} catch(error) {failure = error;}
-      try {
-        const status=await state(day,'status');
-        if(status.approved.length && (await testSolution(workspace)).passed) {
-          const page=await aoc.getPage(true),input=await aoc.input();
-          for(const part of status.approved) if(await solve(workspace,part,input)!==page.answers[part-1]) throw new Error('accepted_solution_changed');
-          await exportSolution({source:workspace,target:staged,parts:status.approved,metadata:report(status),privateTexts:[input,...page.puzzles,process.env.AOC_SESSION,process.env.ANTHROPIC_API_KEY]});
-          plan.push({day,parts:status.approved,complete:status.approved.length===2});await writeFile(planPath,JSON.stringify(plan,null,2)+'\n');
-          console.log(`Day ${day}: verified parts ${status.approved.join(', ')} staged for publication. Estimated tokens charged: $${(status.spent/1e6).toFixed(4)}.`);
-        }
-      } catch(error) {failure ||= error;}
-      await state(day,'release');
+      await proxy?.close();
+    } catch (error) {
+      failure = error;
     }
-    if(failure || !(await state(day,'status')).approved.includes(2)) {
-      const code=publicErrorCode(failure);
-      console.error(`::error::Day ${day} stopped (${code}). No further puzzles will run in this job. Use the workflow's status mode before retrying.`);
-      // Do not print raw SDK/API errors, puzzle text, answers or private input to public logs.
-      process.exitCode=1;break;
+    try {
+      await stageApprovedSolution({
+        day,
+        language,
+        workspace,
+        staged,
+        aoc,
+        state,
+        plan,
+      });
+    } catch (error) {
+      failure ||= error;
+    } finally {
+      await state(day, "release");
+    }
+  }
+  const completed = (await state(day, "status")).approved.includes(2);
+  if (failure || !completed) {
+    console.error(
+      `::error::Day ${day} stopped (${publicErrorCode(failure)}). No further puzzles will run in this job. Use the workflow's status mode before retrying.`,
+    );
+    process.exitCode = 1;
+    return false;
+  }
+  return true;
+}
+
+async function restorePublishedCode(number, workspace) {
+  await mkdir(workspace, { recursive: true });
+  const published = path.join(repositoryRoot, `days/${number}/agent`);
+  for (const name of ["src", "tests", "README.md"]) {
+    const source = path.join(published, name);
+    if (
+      await access(source).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      await cp(source, path.join(workspace, name), {
+        recursive: true,
+        dereference: false,
+      });
     }
   }
 }
+
+async function stageApprovedSolution({
+  day,
+  language,
+  workspace,
+  staged,
+  aoc,
+  state,
+  plan,
+}) {
+  const saved = await state(day, "status");
+  if (!saved.approved.length) return;
+  if (!(await testSolution(workspace, language)).passed)
+    throw new Error("tests_failed");
+  const page = await aoc.getPage(true);
+  const input = await aoc.input();
+  for (const part of saved.approved) {
+    if (
+      (await solve(workspace, part, input, language)) !== page.answers[part - 1]
+    ) {
+      throw new Error("accepted_solution_changed");
+    }
+  }
+  await exportSolution({
+    source: workspace,
+    target: staged,
+    language,
+    parts: saved.approved,
+    metadata: report(saved),
+    privateTexts: [
+      input,
+      ...page.puzzles,
+      process.env.AOC_SESSION,
+      process.env.ANTHROPIC_API_KEY,
+    ],
+  });
+  plan.push({
+    day,
+    parts: saved.approved,
+    complete: saved.approved.length === 2,
+  });
+  await writeFile(planPath, JSON.stringify(plan, null, 2) + "\n");
+  console.log(
+    `Day ${day}: verified parts ${saved.approved.join(", ")} staged for publication. Recorded model cost: $${(saved.spent / 1e6).toFixed(4)}.`,
+  );
+}
+
+await main(process.argv[2]);

@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       live:
-        description: 'Kör Claude, lämna svar på AoC och pusha kod (högst 5 USD per pussel)'
+        description: "Kör Claude, lämna svar på AoC och pusha kod (högst 5 USD per pussel)"
         type: boolean
         default: false
       status:
-        description: 'Visa budget och godkända delar utan att köra Claude (lämna live avmarkerad)'
+        description: "Visa budget och godkända delar utan att köra Claude (lämna live avmarkerad)"
         type: boolean
         default: false
 permissions:
@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: "24"
           cache: npm
           cache-dependency-path: agent/package-lock.json
       - name: Installera agenten

@@ -10,7 +10,19 @@
   "maxOutputTokens": 8192,
   "maxTurnsPerPuzzle": 80,
   "maxSubmissionsPerPart": 2,
-  "pythonImage": "python:3.15.2-slim-bookworm",
   "userAgent": "partjarnberg-aoc-agent/1.0 (+https://github.com/partjarnberg/artofcode-aoc-2026/tree/main/agent)",
-  "apiVersion": "2026-10-21"
+  "apiVersion": "2026-10-21",
+  "languagesByDay": {
+    "7": "python",
+    "8": "python",
+    "9": "java",
+    "10": "erlang",
+    "11": "python",
+    "12": "java"
+  },
+  "runtimeImages": {
+    "python": "python:3.15.2-slim-bookworm",
+    "java": "ghcr.io/graalvm/jdk-community:25",
+    "erlang": "erlang:29.1.3.0-slim"
+  }
 }
