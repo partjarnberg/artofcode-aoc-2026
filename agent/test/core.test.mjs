@@ -60,3 +60,16 @@ test('Worker URLs accept a trailing slash and whitespace without changing the au
   assert.equal(workerOrigin('  '+origin+'/\n'),origin);
   for(const value of ['',origin+'/state',origin+'?token=x',origin+'#fragment',origin.replace('https:','http:'),'https://example.com']) assert.throws(()=>workerOrigin(value));
 });
+
+test('rejection settlement requires the request owner and an explicit HTTP error', () => {
+  const id = crypto.randomUUID();
+  let state = transition(null, {op: 'claim'}, '1');
+  state = transition(state, {op: 'reserve', id}, '1');
+  assert.throws(() => transition(state, {op: 'reject', id, status: 400}, '2'), /unknown_reservation/);
+  for (const status of [0, 200, 302, 600, '400']) {
+    assert.throws(() => transition(state, {op: 'reject', id, status}, '1'), /invalid_rejection/);
+  }
+  state = transition(state, {op: 'reject', id, status: 400}, '1');
+  assert.equal(state.spent, 0);
+  assert.deepEqual(state.reservations, {});
+});

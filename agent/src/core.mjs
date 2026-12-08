@@ -43,6 +43,16 @@ export function transition(original, operation, run, now = Date.now()) {
       state.reservations[operation.id]={amount:REQUEST_RESERVE,run};
       state.lease.until=now+60*60*1000; break;
     }
+    case 'reject': {
+      const reservation = state.reservations[operation.id];
+      if (!reservation || reservation.run !== run) throw new Error('unknown_reservation');
+      // A definitive HTTP rejection is not billable. Interrupted requests remain reserved.
+      if (!Number.isInteger(operation.status) || operation.status < 400 || operation.status > 599) {
+        throw new Error('invalid_rejection');
+      }
+      delete state.reservations[operation.id];
+      break;
+    }
     case 'settle': {
       const reservation=state.reservations[operation.id];
       if (!reservation || reservation.run!==run) throw new Error('unknown_reservation');

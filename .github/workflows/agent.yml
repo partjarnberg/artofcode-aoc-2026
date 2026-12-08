@@ -43,6 +43,11 @@ jobs:
         env:
           AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
         run: npm --prefix agent run status
+      - name: Kontrollera Claude-åtkomst utan modellkörning
+        if: inputs.status || inputs.live
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node agent/src/provider-check.mjs
       - name: Lös publicerade dagar i ordning
         if: inputs.live
         env:

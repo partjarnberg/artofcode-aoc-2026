@@ -49,6 +49,7 @@ export async function startModelProxy({day,state,apiKey,fetcher=fetch}) {
       if(request.method!=='POST' || !/^\/v1\/messages(?:\?.*)?$/.test(request.url) || request.headers['x-api-key']!==localKey) {
         response.writeHead(403,{'Content-Type':'application/json'});response.end(JSON.stringify({type:'error',error:{type:'permission_error',message:'Endpoint not allowed.'}}));return;
       }
+      if (failure) throw failure;
       let text='';for await(const chunk of request) {text+=chunk;if(Buffer.byteLength(text)>2_000_000) throw new Error('model_request_too_large');}
       const body=prepareMessage(JSON.parse(text));
       const id=randomUUID();await state(day,'reserve',{id});
@@ -56,7 +57,12 @@ export async function startModelProxy({day,state,apiKey,fetcher=fetch}) {
       const upstream=await fetcher('https://api.anthropic.com/v1/messages',{
         method:'POST',redirect:'error',headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Type':'application/json'},
         body:JSON.stringify(body),signal:AbortSignal.timeout(300000)});
-      if(!upstream.ok) throw await providerError(upstream);
+      if (!upstream.ok) {
+        const error = await providerError(upstream);
+        failure ||= error;
+        await state(day, 'reject', {id, status: upstream.status});
+        throw error;
+      }
       if(body.stream) {
         response.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});
         const decoder=new TextDecoder(),collector=streamUsage();
@@ -69,7 +75,7 @@ export async function startModelProxy({day,state,apiKey,fetcher=fetch}) {
         response.writeHead(200,{'Content-Type':'application/json'});response.end(JSON.stringify(result));
       }
     })().catch(error=>{
-      failure=error;
+      failure ||= error;
       if(!response.headersSent) {response.writeHead(400,{'Content-Type':'application/json'});response.end(JSON.stringify({type:'error',error:{type:'invalid_request_error',message:'Agent budget or API guard stopped this request.'}}));}
       else response.destroy();
     }).finally(()=>pending.delete(task));

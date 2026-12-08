@@ -85,3 +85,57 @@ test('provider diagnostics expose fixed error codes without private response con
   const other=await providerError(Response.json({error:{message:'Invalid input: private-fixture'}},{status:400}));
   assert.equal(other.message,'anthropic_http_400');
 });
+
+test('definitive API errors release only their reservation and stop SDK retries', async () => {
+  let saved = transition(null, {op: 'claim'}, '1');
+  const previous = crypto.randomUUID();
+  saved = transition(saved, {op: 'reserve', id: previous}, '1');
+  let calls = 0;
+  const proxy = await startModelProxy({day: 7, apiKey: 'fixture',
+    state: async (day, op, body) => (saved = transition(saved, {op, ...body}, '1')),
+    fetcher: async () => {
+      calls++;
+      return Response.json({error: {message: 'Invalid API key: private fixture'}}, {status: 401});
+    },
+  });
+  const send = () => fetch(proxy.url + '/v1/messages', {
+    method: 'POST', headers: {'x-api-key': proxy.key},
+    body: JSON.stringify({model: config.model, max_tokens: 100, messages: []}),
+  });
+  try {
+    assert.equal((await send()).status, 400);
+    assert.equal((await send()).status, 400);
+    assert.equal(calls, 1);
+    assert.deepEqual(Object.keys(saved.reservations), [previous]);
+    assert.equal(saved.spent, 0);
+  } finally {
+    await assert.rejects(proxy.close(), /anthropic_http_401_authentication/);
+  }
+});
+
+test('network failures keep the reservation and preserve the original failure', async () => {
+  let saved = transition(null, {op: 'claim'}, '1');
+  const proxy = await startModelProxy({day: 7, apiKey: 'fixture',
+    state: async (day, op, body) => (saved = transition(saved, {op, ...body}, '1')),
+    fetcher: async () => {throw new Error('incomplete_model_response');},
+  });
+  await fetch(proxy.url + '/v1/messages', {method: 'POST', headers: {'x-api-key': proxy.key},
+    body: JSON.stringify({model: config.model, max_tokens: 100, messages: []})});
+  await assert.rejects(proxy.close(), /incomplete_model_response/);
+  assert.equal(Object.keys(saved.reservations).length, 1);
+});
+
+test('provider check only reads model metadata and counts a synthetic message', async () => {
+  const {checkProvider} = await import('../src/provider-check.mjs');
+  const calls = [];
+  const result = await checkProvider('fixture', async (url, options) => {
+    calls.push(url);
+    if (url.endsWith('/count_tokens')) {
+      assert.deepEqual(JSON.parse(options.body).messages, [{role: 'user', content: 'Reply with OK.'}]);
+      return Response.json({input_tokens: 5});
+    }
+    return Response.json({id: config.model});
+  });
+  assert.equal(result.generatedTokens, 0);
+  assert.deepEqual(calls, [`https://api.anthropic.com/v1/models/${config.model}`, 'https://api.anthropic.com/v1/messages/count_tokens']);
+});
