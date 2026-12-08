@@ -18,7 +18,10 @@ export class AgentState {
   async startDailyRun(date) {
     const key = `dispatch:${date}`;
     if (!(await this.claimDispatch(key)))
-      return Response.json({ already_dispatched: true });
+      return Response.json({
+        already_dispatched: true,
+        status: await this.storage.get(key),
+      });
     const response = await dispatchWorkflow(
       "agent.yml",
       this.env.GITHUB_DISPATCH_TOKEN,

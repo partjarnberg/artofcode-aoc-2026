@@ -30,11 +30,18 @@ export default {
 
   async scheduled(controller, env) {
     const now = new Date(controller.scheduledTime);
-    if (env.ENABLED !== "true" || !isCronDate(now)) return;
+    if (env.ENABLED !== "true" || !isCronDate(now)) {
+      console.info("agent_schedule_skipped", {
+        enabled: env.ENABLED,
+        date: now.toISOString(),
+      });
+      return;
+    }
     if (!env.GITHUB_DISPATCH_TOKEN) throw new Error("missing_dispatch_token");
     const date = now.toISOString().slice(0, 10);
     const response = await sendToState(env, "dispatch", { date });
     if (!response.ok) throw new Error("dispatch_failed");
+    console.info("agent_dispatch", { date, ...(await response.json()) });
   },
 };
 
