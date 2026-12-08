@@ -25,9 +25,7 @@ jobs:
         run: npm --prefix agent ci --ignore-scripts --no-audit --no-fund
       - name: Testa flödet och språkvalen utan modellkostnad
         run: npm --prefix agent test && npm --prefix agent run plan
-      - name: Bygg Workern utan deploy
-        run: npm --prefix agent run build:worker
-      - name: Testa startbegäran i Cloudflares körmiljö utan externa anrop
-        run: node agent/test/worker-smoke.mjs
+      - name: Bygg och testa Workern i Cloudflares körmiljö utan externa anrop
+        run: npm --prefix agent run check:worker
       - name: Testa Python, Java och Erlang i Docker
-        run: node agent/test/docker-smoke.mjs
+        run: npm --prefix agent run test:docker

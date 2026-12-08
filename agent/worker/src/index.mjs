@@ -1,4 +1,4 @@
-import { config, validDay, isCronDate, availableDays } from "./core.mjs";
+import { config, validDay, isCronDate, availableDays } from "@julstok/shared/rules";
 import { identifyRun } from "./identity.mjs";
 export { AgentState } from "./agent-state.mjs";
 

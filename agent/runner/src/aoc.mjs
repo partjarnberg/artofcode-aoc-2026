@@ -2,7 +2,7 @@ import { load } from "cheerio";
 import TurndownService from "turndown";
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { config } from "./core.mjs";
+import { config } from "@julstok/shared/rules";
 const markdown = new TurndownService({ codeBlockStyle: "fenced" });
 export function verifyAccountPage(html, expectedId) {
   const text = load(html)("main").text();

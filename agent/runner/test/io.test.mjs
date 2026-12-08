@@ -21,7 +21,7 @@ import {
   streamUsage,
   startModelProxy,
 } from "../src/model-proxy.mjs";
-import { config, transition } from "../src/core.mjs";
+import { config, transition } from "@julstok/shared/rules";
 
 test("AoC parser separates private accepted answers from puzzle descriptions", () => {
   const page = puzzlePage(
@@ -348,3 +348,20 @@ test("provider check only reads model metadata and counts a synthetic message", 
     "https://api.anthropic.com/v1/messages/count_tokens",
   ]);
 });
+
+test("Worker URLs accept a trailing slash and whitespace without changing the authentication audience", async () => {
+  const { workerOrigin } = await import("../src/state-client.mjs");
+  const origin =
+    "https://partjarnberg-aoc-2026-agent.artofcode-advent.workers.dev";
+  assert.equal(workerOrigin("  " + origin + "/\n"), origin);
+  for (const value of [
+    "",
+    origin + "/state",
+    origin + "?token=x",
+    origin + "#fragment",
+    origin.replace("https:", "http:"),
+    "https://example.com",
+  ])
+    assert.throws(() => workerOrigin(value));
+});
+

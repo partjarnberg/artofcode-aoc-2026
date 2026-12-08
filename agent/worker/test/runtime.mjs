@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
-const script = await readFile(new URL("../dist/worker.js", import.meta.url), "utf8");
+const script = await readFile(new URL("../dist/index.js", import.meta.url), "utf8");
 let dispatches = 0;
 const runtime = new Miniflare(convertV4MiniflareOptions({
   modules: true,

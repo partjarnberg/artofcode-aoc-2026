@@ -37,7 +37,7 @@ jobs:
       - name: Kontrollera flödet utan modellkostnad
         run: npm --prefix agent test && npm --prefix agent run plan
       - name: Kontrollera Docker med egen syntetisk testdata
-        run: node agent/test/docker-smoke.mjs
+        run: npm --prefix agent run test:docker
       - name: Visa sparad status
         if: inputs.status && !inputs.live
         env:
@@ -47,7 +47,7 @@ jobs:
         if: inputs.status || inputs.live
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: node agent/src/provider-check.mjs
+        run: npm --prefix agent run check:provider
       - name: Lös publicerade dagar i ordning
         if: inputs.live
         env:

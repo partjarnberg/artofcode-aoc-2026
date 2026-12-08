@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { config } from "./core.mjs";
+import { config } from "@julstok/shared/rules";
 
 const issuer = "https://token.actions.githubusercontent.com";
 const keys = createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks`));

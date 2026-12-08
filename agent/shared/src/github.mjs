@@ -1,4 +1,4 @@
-import { config } from "./core.mjs";
+import { config } from "@julstok/shared/rules";
 
 export async function dispatchWorkflow(
   workflow,

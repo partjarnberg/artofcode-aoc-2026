@@ -7,7 +7,7 @@ import {
   report,
   reservedCost,
   requireAvailableBudget,
-} from "./core.mjs";
+} from "@julstok/shared/rules";
 import { stateClient } from "./state-client.mjs";
 import { Aoc } from "./aoc.mjs";
 import { startModelProxy } from "./model-proxy.mjs";
@@ -17,7 +17,7 @@ import { languageForDay, loadInstructions } from "./languages.mjs";
 import { runSolver } from "./solver.mjs";
 import { publicErrorCode } from "./errors.mjs";
 
-const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const privateRoot = path.join(repositoryRoot, ".private/agent");
 const planPath = path.join(privateRoot, "publish-plan.json");
 
@@ -31,7 +31,7 @@ async function main(mode) {
     case "--live":
       return solveReleasedDays(days);
     default:
-      throw new Error("Usage: node agent/src/run.mjs --plan|--status|--live");
+      throw new Error("Usage: node agent/runner/src/run.mjs --plan|--status|--live");
   }
 }
 
@@ -153,7 +153,7 @@ async function solveDay({ day, state, readme, plan }) {
       initialPromptIsPublic: true,
     });
     console.log(
-      `Day ${day}: started with ${language.name} and skills/${language.id}/SKILL.md.`,
+      `Day ${day}: started with ${language.name} and agent/runner/skills/${language.id}/SKILL.md.`,
     );
     await runSolver({
       day,

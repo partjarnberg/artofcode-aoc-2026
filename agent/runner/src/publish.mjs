@@ -1,14 +1,14 @@
 import { readFile, cp, access, readdir, lstat, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { config, validDay } from "./core.mjs";
+import { config, validDay } from "@julstok/shared/rules";
 import { execute } from "./process.mjs";
 import { languageForDay } from "./languages.mjs";
-import { dispatchWorkflow } from "./github.mjs";
+import { dispatchWorkflow } from "@julstok/shared/github";
 import { allowedFile } from "./files.mjs";
 import { stateClient } from "./state-client.mjs";
 
-const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const publishRoot = path.join(repositoryRoot, ".private/agent/publish");
 
 async function main() {

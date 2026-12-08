@@ -10,20 +10,43 @@ Mappen `agent/` innehåller hela agentlösningen. **All kod i mappen körs inte 
 
 | Plats | Ansvar | Kod och instruktioner |
 | --- | --- | --- |
-| Cloudflare Worker och Durable Object | Startar dagens GitHub-jobb och sparar budget, inlämningsförsök och status mellan körningar. | `worker.mjs`, `agent-state.mjs` och deras beroenden. |
-| GitHub Actions runner | Hämtar repot, väljer språk, läser instruktionerna, kör Claude Agent SDK och dess verktyg samt publicerar lösningen. Docker på samma runner kör kod och tester. | `run.mjs`, `solver.mjs`, `languages.mjs`, `publish.mjs` med flera. **Här läses `solve.md` och `skills/<språk>/SKILL.md`.** |
+| Cloudflare Worker och Durable Object | Startar dagens GitHub-jobb och sparar budget, inlämningsförsök och status mellan körningar. | `worker/src/` och `shared/`. |
+| GitHub Actions runner | Hämtar repot, väljer språk, läser instruktionerna, kör Claude Agent SDK och dess verktyg samt publicerar lösningen. Docker på samma runner kör kod och tester. | `runner/src/`. **Här läses `solve.md` och `runner/skills/<språk>/SKILL.md`.** |
 | Anthropic | Kör språkmodellen, som tar emot instruktioner och verktygsresultat och väljer nästa steg. | Modellen anropas via API från Actions. Den kör inte själv vår Docker-container eller vårt GitHub-workflow. |
 
-Workerns entrépunkt anges av `main` i `wrangler.json`. Actions-jobbets steg finns i `.github/workflows/agent.yml`. Det är dessa två filer som avgör vad som startas på respektive plats.
+Workerns entrépunkt anges av `main` i `worker/wrangler.json`. Actions-jobbets steg finns i `.github/workflows/agent.yml`. Det är dessa två filer som avgör vad som startas på respektive plats.
+
+## Paket och startpunkter
+
+```text
+agent/
+├── config.json                 Dagar, språk, modell och budget
+├── package.json                Gemensamma kommandon och npm workspaces
+├── worker/                     Körs i Cloudflare
+│   ├── wrangler.json           Konto, schema och Durable Object
+│   ├── src/index.mjs           Entrépunkt för cron och API
+│   └── src/agent-state.mjs     Beständig status och startlås
+├── runner/                     Körs i GitHub Actions
+│   ├── src/run.mjs             Huvudflödet, dag för dag
+│   ├── src/solver.mjs          Claude Agent SDK och verktygen
+│   ├── src/publish.mjs         Publicering och analysstart
+│   ├── instructions/solve.md   Gemensam arbetsinstruktion
+│   └── skills/                 Java, Python och Erlang
+└── shared/                     Kod som båda paketen använder
+    ├── src/rules.mjs           Konfiguration, budget och tillståndsregler
+    └── src/github.mjs          Start av GitHub-workflows
+```
+
+Varje paket har egna tester och en egen `package.json`. Beroendena går från `worker` och `runner` till `shared`; paketen importerar inte varandras implementation. `shared` innehåller ingen Node- eller Cloudflare-specifik kod. En installation från `agent/` kopplar ihop alla tre, med en gemensam lockfil.
 
 ## Börja här om du vill följa koden
 
-1. [`worker.mjs`](src/worker.mjs): `scheduled()` tar emot klockslaget. [`agent-state.mjs`](src/agent-state.mjs) hindrar dubbla startbegäranden och ber GitHub starta jobbet.
+1. [`worker/src/index.mjs`](worker/src/index.mjs): `scheduled()` tar emot klockslaget. [`agent-state.mjs`](worker/src/agent-state.mjs) hindrar dubbla startbegäranden och ber GitHub starta jobbet.
 2. [`agent.yml`](../.github/workflows/agent.yml): installerar, testar och startar `run.mjs --live`. Secrets finns på GitHub och tilldelas bara de steg som behöver dem.
-3. [`run.mjs`](src/run.mjs): `solveReleasedDays()` hittar återstående dagar. För varje dag väljer `solveDay()` språk, läser instruktionerna och startar agenten.
-4. [`solver.mjs`](src/solver.mjs): `runSolver()` ger Claude instruktionerna och åtta verktyg. Claude läser del 1, skriver kod, kör tester, rättar och lämnar svar. Efter godkänd del 1 kan den läsa och lösa del 2.
-5. Tillbaka i [`run.mjs`](src/run.mjs): `stageApprovedSolution()` kör testerna igen och kontrollerar att programmet fortfarande ger de svar AoC har accepterat. Den förbereder enbart verifierade filer för publicering.
-6. [`publish.mjs`](src/publish.mjs): uppdaterar checkouten, kopierar den verifierade lösningen, committar och pushar. Därefter startar den `advent.yml`, som registrerar pushen hos Julstök för analys.
+3. [`run.mjs`](runner/src/run.mjs): `solveReleasedDays()` hittar återstående dagar. För varje dag väljer `solveDay()` språk, läser instruktionerna och startar agenten.
+4. [`solver.mjs`](runner/src/solver.mjs): `runSolver()` ger Claude instruktionerna och åtta verktyg. Claude läser del 1, skriver kod, kör tester, rättar och lämnar svar. Efter godkänd del 1 kan den läsa och lösa del 2.
+5. Tillbaka i [`run.mjs`](runner/src/run.mjs): `stageApprovedSolution()` kör testerna igen och kontrollerar att programmet fortfarande ger de svar AoC har accepterat. Den förbereder enbart verifierade filer för publicering.
+6. [`publish.mjs`](runner/src/publish.mjs): uppdaterar checkouten, kopierar den verifierade lösningen, committar och pushar. Därefter startar den `advent.yml`, som registrerar pushen hos Julstök för analys.
 
 Läs dessa funktioner uppifrån och ned. Budget, filhantering och leverantörsanrop ligger i egna moduler så att huvudflödet går att följa utan deras detaljer.
 
@@ -35,15 +58,15 @@ Det är tre delar:
 
 | Källa | Innehåll |
 | --- | --- |
-| [`instructions/solve.md`](instructions/solve.md) | Det gemensamma arbetsflödet: förstå, implementera, testa, rätta och lämna in båda delarna. |
-| `skills/<språk>/SKILL.md` | Språkets filstruktur, CLI, testkonventioner och kodstil. Endast dagens språk läses. |
+| [`runner/instructions/solve.md`](runner/instructions/solve.md) | Det gemensamma arbetsflödet: förstå, implementera, testa, rätta och lämna in båda delarna. |
+| `runner/skills/<språk>/SKILL.md` | Språkets filstruktur, CLI, testkonventioner och kodstil. Endast dagens språk läses. |
 | Repots [`README.md`](../README.md) | Referens för deltagandet och hur en lösning ska publiceras. |
 
-I GitHub Actions läser [`loadInstructions()`](src/languages.mjs) `solve.md` och den valda språk-skillen och skickar dem tillsammans som systeminstruktion till SDK:t. README följer med i uppdraget. Själva uppgiften och din privata indata hämtas senare genom verktygen.
+I GitHub Actions läser [`loadInstructions()`](runner/src/languages.mjs) `solve.md` och den valda språk-skillen och skickar dem tillsammans som systeminstruktion till SDK:t. README följer med i uppdraget. Själva uppgiften och din privata indata hämtas senare genom verktygen.
 
-Skill-filerna använder `SKILL.md`-formatet, men **vår kod väljer och laddar dem uttryckligen**. Vi använder alltså inte Claude Codes automatiska skill-upptäckt eller `Skill`-verktyg. Det gör språkvalet förutsägbart och håller agentens åtkomst till de åtta verktygen nedan. En ny fil i `skills/` blir inte körbar av sig själv; ett nytt språk behöver också en körprofil och tester.
+Skill-filerna använder `SKILL.md`-formatet, men **vår kod väljer och laddar dem uttryckligen**. Vi använder alltså inte Claude Codes automatiska skill-upptäckt eller `Skill`-verktyg. Det gör språkvalet förutsägbart och håller agentens åtkomst till de åtta verktygen nedan. En ny fil i `runner/skills/` blir inte körbar av sig själv; ett nytt språk behöver också en körprofil och tester.
 
-För **dag 9** läser `solveDay()` först `languagesByDay["9"]`, som är `java`. `loadInstructions()` läser därefter `instructions/solve.md` och `skills/java/SKILL.md`. `runSolver()` ger hela instruktionen till Claude **innan första modellanropet**. Samma Java-instruktion gäller för både del 1 och del 2. När dag 10 börjar skapas en ny agentsession med Erlang-skillen. Skillen väljs alltså av vårt schema, inte av modellen under lösningen.
+För **dag 9** läser `solveDay()` först `languagesByDay["9"]`, som är `java`. `loadInstructions()` läser därefter `runner/instructions/solve.md` och `runner/skills/java/SKILL.md`. `runSolver()` ger hela instruktionen till Claude **innan första modellanropet**. Samma Java-instruktion gäller för både del 1 och del 2. När dag 10 börjar skapas en ny agentsession med Erlang-skillen. Skillen väljs alltså av vårt schema, inte av modellen under lösningen.
 
 ## Varför både Cloudflare och GitHub?
 
@@ -70,13 +93,13 @@ Uppdelningen är därför ett medvetet val för att öva orkestrering och hålla
 
 | Språk och skill | Entrépunkt | Tester | Körmiljö |
 | --- | --- | --- | --- |
-| [Python](skills/python/SKILL.md) | `src/main.py` | `tests/test_solution.py`, unittest | Python 3.15 |
-| [Java](skills/java/SKILL.md) | `src/App.java` | `tests/AppTest.java`, vanliga assertions | Java 25 på GraalVM JVM |
-| [Erlang](skills/erlang/SKILL.md) | `src/solution.erl` | `tests/solution_tests.erl`, EUnit | Erlang/OTP 29 |
+| [Python](runner/skills/python/SKILL.md) | `src/main.py` | `tests/test_solution.py`, unittest | Python 3.15 |
+| [Java](runner/skills/java/SKILL.md) | `src/App.java` | `tests/AppTest.java`, vanliga assertions | Java 25 på GraalVM JVM |
+| [Erlang](runner/skills/erlang/SKILL.md) | `src/solution.erl` | `tests/solution_tests.erl`, EUnit | Erlang/OTP 29 |
 
 Alla läser stdin och tar `--part 1` eller `--part 2`. Bara standardbibliotek används. Java kompileras med `javac`; ingen Gradle-konfiguration eller native-image-kompilering behövs för agentspåret.
 
-Samma språkval bestämmer vilken skill som läses, vilka filer agenten får skriva, hur tester och lösningar körs och vilken Dockerfile som publiceras. Kopplingen finns samlad i [`languages.mjs`](src/languages.mjs). `runtimeImages` anger Dockerbilderna.
+Samma språkval bestämmer vilken skill som läses, vilka filer agenten får skriva, hur tester och lösningar körs och vilken Dockerfile som publiceras. Kopplingen finns samlad i [`languages.mjs`](runner/src/languages.mjs). `runtimeImages` anger Dockerbilderna.
 
 En push av språkvalet eller skill-filerna räcker för nästa Actions-körning; den kräver ingen Worker-deploy. Byt inte språk mitt i en delvis färdig dag. Omkörningar återanvänder dagens tidigare publicerade agentkod och budget. Redan färdigpublicerade dagar skrivs inte om automatiskt.
 
@@ -91,7 +114,7 @@ En push av språkvalet eller skill-filerna räcker för nästa Actions-körning;
 | `run_solution` | Testkör med syntetisk indata. |
 | `submit_solution` | Kör testerna, kontrollerar tidigare godkända delar och räknar själv fram svaret från privat indata innan det skickas till AoC. |
 
-Claude får ingen fri terminal eller GitHub-nyckel. [`container.mjs`](src/container.mjs) kör genererad kod utan nätverk eller hemligheter, som en användare utan rootbehörighet, med skrivskyddat filträd och begränsat minne, CPU och körtid.
+Claude får ingen fri terminal eller GitHub-nyckel. [`container.mjs`](runner/src/container.mjs) kör genererad kod utan nätverk eller hemligheter, som en användare utan rootbehörighet, med skrivskyddat filträd och begränsat minne, CPU och körtid.
 
 ## Vad hamnar i repot?
 
@@ -130,16 +153,15 @@ Från repots rot, med Node.js 24 eller senare:
 npm --prefix agent ci --ignore-scripts
 npm --prefix agent test
 npm --prefix agent run plan
-npm --prefix agent run build:worker
-node agent/test/worker-smoke.mjs
+npm --prefix agent run check:worker
 ```
 
-Testerna använder en lokal modellmock och kostar inget hos Anthropic. `plan` visar språkval och släppta dagar. `build:worker` kontrollerar bygget utan deploy. `worker-smoke.mjs` kör den byggda Workern i Miniflare med syntetisk nyckel, lokal lagring och mockat GitHub; inga externa startbegäranden skickas.
+Testerna använder en lokal modellmock och kostar inget hos Anthropic. `plan` visar språkval och släppta dagar. `check:worker` bygger utan deploy och kör den byggda Workern i Miniflare med syntetisk nyckel, lokal lagring och mockat GitHub; inga externa startbegäranden skickas.
 
 Med Docker igång kan du också köra:
 
 ```sh
-node agent/test/docker-smoke.mjs
+npm --prefix agent run test:docker
 ```
 
 Kontrollen provar **alla tre språk** med syntetisk testdata: isolering, tester, stdin, båda delarna samt bygge och körning av den exporterade Dockerfilen. Den körs även i GitHub Actions.
@@ -160,9 +182,9 @@ npx wrangler login
 npm run deploy
 ```
 
-Deploykommandot kontrollerar företagskontot före uppladdning. En commit/push deployar inte denna separata Worker automatiskt; kör kommandot när dess kod eller `wrangler.json` ändras.
+Deploykommandot kontrollerar företagskontot före uppladdning. En commit/push deployar inte denna separata Worker automatiskt; kör kommandot när dess kod eller `worker/wrangler.json` ändras.
 
-`ENABLED` i `wrangler.json` styr om cron får starta jobb. Schemat `0 8 7-12 12 *` använder UTC och betyder kl. 09:00 svensk tid den 7–12 december. Koden begränsar schemat till **2026**. GitHub kan köa jobbet. En startbegäran låser datumet i 15 minuter. När GitHub bekräftar mottagandet markeras datumet som skickat. Ett avbrutet eller nekat anrop kan därför provas igen efter 15 minuter om en ny schematrigger kommer; låset kan inte fastna permanent. Det ordinarie schemat gör ett försök per dag och lägger inte självt till extra omförsök. Vid behov kan du starta workflowet manuellt. GitHub köar körningar, färdigpublicerade dagar hoppas över och samma sparade budget gäller även vid omkörning.
+`ENABLED` i `worker/wrangler.json` styr om cron får starta jobb. Schemat `0 8 7-12 12 *` använder UTC och betyder kl. 09:00 svensk tid den 7–12 december. Koden begränsar schemat till **2026**. GitHub kan köa jobbet. En startbegäran låser datumet i 15 minuter. När GitHub bekräftar mottagandet markeras datumet som skickat. Ett avbrutet eller nekat anrop kan därför provas igen efter 15 minuter om en ny schematrigger kommer; låset kan inte fastna permanent. Det ordinarie schemat gör ett försök per dag och lägger inte självt till extra omförsök. Vid behov kan du starta workflowet manuellt. GitHub köar körningar, färdigpublicerade dagar hoppas över och samma sparade budget gäller även vid omkörning.
 
 ## Budget och omförsök
 
@@ -174,7 +196,7 @@ Priskontrollen är skriven för `claude-sonnet-5-5`: 2 USD per miljon indatatoke
 
 Före varje anrop reserveras **2,20 USD**, tillräckligt för modellens hela kontextfönster plus maximal utdata enligt de priserna. Efter ett fullständigt svar avräknas den rapporterade användningen. Detta är medvetet försiktigt: en körning kan stanna innan hela femdollarsbudgeten har förbrukats, när resten inte räcker till en ny reservation. Ett uttryckligt HTTP-felsvar från Anthropic släpper reservationen för det anropet, eftersom nekade anrop inte debiteras. Vid nätverksavbrott eller okänd debitering ligger reservationen kvar. Den får inte släppas utan att den faktiska förbrukningen först har kontrollerats hos Anthropic.
 
-SDK:ts `maxBudgetUsd` finns också som skydd, men den beständiga reservationen är den huvudsakliga spärren. Byt inte modell eller prisantaganden enbart i `config.json`; modellkontroll, reservation och beräkning i `src/core.mjs` måste också stämma med leverantörens priser.
+SDK:ts `maxBudgetUsd` finns också som skydd, men den beständiga reservationen är den huvudsakliga spärren. Byt inte modell eller prisantaganden enbart i `config.json`; modellkontroll, reservation och beräkning i `shared/src/rules.mjs` måste också stämma med leverantörens priser.
 
 Maximalt två inlämningsförsök per del sparas över omkörningar. Samma svar skickas inte igen. AoC:s väntetider respekteras och vid längre cooldown stannar jobbet. Agenten får högst 80 turer och 20 minuter per pussel. Körningar köas; de avbryter inte varandra.
 
@@ -184,15 +206,15 @@ Vid ett stopp: läs jobbets felkod och kör sedan med `status` markerad och `liv
 
 | Fil | Ansvar |
 | --- | --- |
-| [`languages.mjs`](src/languages.mjs) | Språkprofiler, skill-laddning och Dockerfil. |
-| [`container.mjs`](src/container.mjs) | Isolerad testning och exekvering. |
-| [`aoc.mjs`](src/aoc.mjs) | AoC-kontokontroll, hämtning och inlämning. |
-| [`core.mjs`](src/core.mjs) | Budget, låsning, inlämningsregler och modellrapport. |
-| [`model-proxy.mjs`](src/model-proxy.mjs) | Reservation före modellanrop och avräkning efter svaret. |
-| [`files.mjs`](src/files.mjs) | Tillåtna filer, privata data och export av verifierad kod. |
-| [`identity.mjs`](src/identity.mjs), [`state-client.mjs`](src/state-client.mjs) | GitHub Actions kortlivade identitet mellan runner och Worker. |
-| [`github.mjs`](src/github.mjs) | Start av GitHub-workflows. |
-| [`process.mjs`](src/process.mjs) | Externa processer med tids- och utmatningsgräns. |
+| [`languages.mjs`](runner/src/languages.mjs) | Språkprofiler, skill-laddning och Dockerfil. |
+| [`container.mjs`](runner/src/container.mjs) | Isolerad testning och exekvering. |
+| [`aoc.mjs`](runner/src/aoc.mjs) | AoC-kontokontroll, hämtning och inlämning. |
+| [`shared/src/rules.mjs`](shared/src/rules.mjs) | Budget, låsning, inlämningsregler och modellrapport. |
+| [`model-proxy.mjs`](runner/src/model-proxy.mjs) | Reservation före modellanrop och avräkning efter svaret. |
+| [`files.mjs`](runner/src/files.mjs) | Tillåtna filer, privata data och export av verifierad kod. |
+| [`identity.mjs`](worker/src/identity.mjs), [`state-client.mjs`](runner/src/state-client.mjs) | GitHub Actions kortlivade identitet mellan runner och Worker. |
+| [`github.mjs`](shared/src/github.mjs) | Start av GitHub-workflows. |
+| [`process.mjs`](runner/src/process.mjs) | Externa processer med tids- och utmatningsgräns. |
 
 För att justera hur agenten arbetar: börja i `solve.md` eller relevant `SKILL.md`. För att lägga till ett språk: lägg till en skill, en körprofil och en syntetisk fixture för Dockerkontrollen. Huvudflödet behöver inte skrivas om.
 

@@ -1,5 +1,5 @@
-import { validDay, transition } from "./core.mjs";
-import { dispatchWorkflow } from "./github.mjs";
+import { validDay, transition } from "@julstok/shared/rules";
+import { dispatchWorkflow } from "@julstok/shared/github";
 
 const DISPATCH_RETRY_MS = 15 * 60 * 1000;
 

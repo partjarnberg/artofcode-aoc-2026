@@ -6,7 +6,7 @@ import {
 import { z } from "zod";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { config } from "./core.mjs";
+import { config } from "@julstok/shared/rules";
 import { readSource, writeSource, listFiles } from "./files.mjs";
 import { testSolution, solve } from "./container.mjs";
 import { languages } from "./languages.mjs";

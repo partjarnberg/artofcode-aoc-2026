@@ -7,8 +7,7 @@ import {
   actualCost,
   report,
   REQUEST_RESERVE,
-} from "../src/core.mjs";
-import { checkClaims } from "../src/identity.mjs";
+} from "@julstok/shared/rules";
 
 test("release times and the 2026-only December schedule", () => {
   assert.deepEqual(availableDays(new Date("2026-12-07T04:59:59Z")), []);
@@ -20,27 +19,6 @@ test("release times and the 2026-only December schedule", () => {
   assert.equal(isCronDate(new Date("2027-12-08T08:00:00Z")), false);
   assert.equal(isCronDate(new Date("2026-12-13T08:00:00Z")), false);
   assert.equal(isCronDate(new Date("2026-12-08T08:00:00Z")), true);
-});
-test("claims reject forks, other workflows, changed repository IDs and non-main branches", () => {
-  const c = {
-    repository: "partjarnberg/artofcode-aoc-2026",
-    repository_id: "1453961460",
-    ref: "refs/heads/main",
-    event_name: "workflow_dispatch",
-    workflow_ref:
-      "partjarnberg/artofcode-aoc-2026/.github/workflows/agent.yml@refs/heads/main",
-    run_id: "12345",
-  };
-  assert.equal(checkClaims(c), "12345");
-  for (const key of [
-    "repository",
-    "repository_id",
-    "ref",
-    "event_name",
-    "workflow_ref",
-    "run_id",
-  ])
-    assert.throws(() => checkClaims({ ...c, [key]: "wrong" }));
 });
 test("budget is reserved before calls; retries cannot reset or exceed the per-puzzle total", () => {
   const first = crypto.randomUUID(),
@@ -163,22 +141,6 @@ test("part order, repeated answers, cooldowns and maximum submissions are enforc
   s = transition(s, { op: "approve", part: 2 }, "1", 70000);
   s = transition(s, { op: "published", commit: "a".repeat(40) }, "1", 70000);
   assert.equal(s.published, "a".repeat(40));
-});
-
-test("Worker URLs accept a trailing slash and whitespace without changing the authentication audience", async () => {
-  const { workerOrigin } = await import("../src/state-client.mjs");
-  const origin =
-    "https://partjarnberg-aoc-2026-agent.artofcode-advent.workers.dev";
-  assert.equal(workerOrigin("  " + origin + "/\n"), origin);
-  for (const value of [
-    "",
-    origin + "/state",
-    origin + "?token=x",
-    origin + "#fragment",
-    origin.replace("https:", "http:"),
-    "https://example.com",
-  ])
-    assert.throws(() => workerOrigin(value));
 });
 
 test("rejection settlement requires the request owner and an explicit HTTP error", () => {

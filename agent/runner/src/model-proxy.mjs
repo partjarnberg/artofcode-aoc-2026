@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { randomUUID, randomBytes } from "node:crypto";
-import { config } from "./core.mjs";
+import { config } from "@julstok/shared/rules";
 import { providerError } from "./errors.mjs";
 
 export function stripCaching(value) {

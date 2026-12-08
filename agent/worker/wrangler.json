@@ -1,8 +1,8 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
+  "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "partjarnberg-aoc-2026-agent",
   "account_id": "237e39842efc17a2dd3d9966c1e28747",
-  "main": "src/worker.mjs",
+  "main": "src/index.mjs",
   "compatibility_date": "2026-12-08",
   "workers_dev": true,
   "vars": {

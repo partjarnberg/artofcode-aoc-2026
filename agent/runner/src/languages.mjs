@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { config, validDay } from "./core.mjs";
+import { config, validDay } from "@julstok/shared/rules";
 
 const javaOptions = [
   "-XX:ActiveProcessorCount=1",

@@ -1,4 +1,4 @@
-import { config } from "./core.mjs";
+import { config } from "@julstok/shared/rules";
 import { providerError, publicErrorCode } from "./errors.mjs";
 import { prepareMessage } from "./model-proxy.mjs";
 import { pathToFileURL } from "node:url";

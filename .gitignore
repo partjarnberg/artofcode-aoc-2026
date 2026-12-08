@@ -20,3 +20,8 @@ out/
 .idea/
 *.iml
 *.class
+
+# Cloudflare local state and secrets
+.wrangler/
+.dev.vars
+.dev.vars.*

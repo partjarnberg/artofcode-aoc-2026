@@ -1,0 +1,22 @@
+{
+  "name": "@julstok/runner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "plan": "node src/run.mjs --plan",
+    "status": "node src/run.mjs --status",
+    "solve": "node src/run.mjs --live",
+    "publish": "node src/publish.mjs",
+    "check:provider": "node src/provider-check.mjs",
+    "test:docker": "node test/docker-smoke.mjs"
+  },
+  "dependencies": {
+    "@julstok/shared": "*",
+    "@anthropic-ai/claude-agent-sdk": "0.3.337",
+    "cheerio": "1.1.2",
+    "turndown": "7.2.2",
+    "zod": "4.1.13"
+  }
+}

@@ -1,4 +1,4 @@
-import config from "../config.json" with { type: "json" };
+import config from "../../config.json" with { type: "json" };
 export { config };
 
 export const MICROS = 1_000_000;

@@ -1,37 +1,64 @@
+import { languageForDay, loadInstructions } from "../src/languages.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import {
-  query,
-  tool,
-  createSdkMcpServer,
-} from "@anthropic-ai/claude-agent-sdk";
+import { runSolver } from "../src/solver.mjs";
 import { startModelProxy } from "../src/model-proxy.mjs";
-import { config, transition } from "../src/core.mjs";
+import { config, transition } from "@julstok/shared/rules";
 
 test(
-  "real Agent SDK can call an in-process tool through the guarded mock API without real credentials",
+  "production solver options and real MCP schemas work with a mock model API",
   { timeout: 60000 },
   async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "aoc-sdk-"));
-    await mkdir(path.join(root, "tmp"));
-    let state = transition(null, { op: "claim" }, "1"),
+    const language = languageForDay(9);
+    const instructions = await loadInstructions(language);
+    const root = await mkdtemp(path.join(tmpdir(), "aoc-solver-"));
+    const workspace = path.join(root, "work");
+    await mkdir(workspace);
+    let saved = transition(null, { op: "claim" }, "1"),
       requests = 0,
-      toolCalls = 0;
+      puzzleReads = 0;
+    const state = async (day, op, body) => {
+      saved = transition(saved, { op, ...body }, "1");
+      return saved;
+    };
+    const aoc = {
+      getPage: async () => {
+        puzzleReads++;
+        return { puzzles: ["Our synthetic fixture"], answers: [] };
+      },
+    };
     const proxy = await startModelProxy({
       day: 7,
       apiKey: "mock-only",
-      state: async (day, op, body) => {
-        state = transition(state, { op, ...body }, "1");
-        return state;
-      },
+      state,
       fetcher: async (url, options) => {
         requests++;
         assert.ok(!options.headers["anthropic-beta"]);
         const body = JSON.parse(options.body);
         assert.equal(body.model, config.model);
+        assert.ok(JSON.stringify(body.system).includes("name: java"));
+        assert.ok(JSON.stringify(body.messages[0]).includes("in Java"));
+        assert.ok(body.max_tokens <= config.maxOutputTokens);
+        assert.equal(body.tools.length, 8);
+        assert.ok(
+          body.tools.every(
+            (tool) =>
+              !tool.defer_loading && tool.name.startsWith("mcp__puzzle__"),
+          ),
+        );
+        assert.notEqual(
+          body.thinking?.display,
+          "updates",
+          "Beta-only display requires a header the proxy deliberately does not forward",
+        );
+        if (body.thinking?.type === "enabled")
+          assert.ok(
+            body.thinking.budget_tokens < body.max_tokens,
+            "Thinking must fit inside max_tokens",
+          );
         const first = requests === 1;
         const events = [
           {
@@ -54,7 +81,7 @@ test(
               ? {
                   type: "tool_use",
                   id: "toolu_test",
-                  name: "mcp__puzzle__ping",
+                  name: "mcp__puzzle__read_puzzle",
                   input: {},
                 }
               : { type: "text", text: "" },
@@ -63,7 +90,7 @@ test(
             type: "content_block_delta",
             index: 0,
             delta: first
-              ? { type: "input_json_delta", partial_json: "{}" }
+              ? { type: "input_json_delta", partial_json: '{"part":1}' }
               : { type: "text_delta", text: "Done." },
           },
           { type: "content_block_stop", index: 0 },
@@ -88,55 +115,22 @@ test(
         );
       },
     });
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45000);
     try {
-      const mcp = createSdkMcpServer({
-        name: "puzzle",
-        version: "1.0.0",
-        tools: [
-          tool("ping", "Test tool", {}, async () => {
-            toolCalls++;
-            return { content: [{ type: "text", text: "pong" }] };
-          }),
-        ],
+      await runSolver({
+        workspace,
+        home: path.join(root, "home"),
+        instructions,
+        language,
+        readme: "Synthetic repository.",
+        aoc,
+        proxy,
+        state,
+        day: 7,
       });
-      let result;
-      for await (const message of query({
-        prompt: "Call ping then finish.",
-        options: {
-          model: config.model,
-          cwd: root,
-          systemPrompt: "Use the provided ping tool.",
-          tools: [],
-          mcpServers: { puzzle: mcp },
-          allowedTools: ["mcp__puzzle__ping"],
-          permissionMode: "dontAsk",
-          settingSources: [],
-          persistSession: false,
-          maxTurns: 3,
-          abortController: controller,
-          env: {
-            PATH: process.env.PATH,
-            HOME: root,
-            TMPDIR: path.join(root, "tmp"),
-            ANTHROPIC_API_KEY: proxy.key,
-            ANTHROPIC_BASE_URL: proxy.url,
-            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-            DISABLE_TELEMETRY: "1",
-            DISABLE_ERROR_REPORTING: "1",
-            DISABLE_AUTOUPDATER: "1",
-          },
-          stderr: () => {},
-        },
-      }))
-        if (message.type === "result") result = message;
-      assert.equal(result?.subtype, "success");
-      assert.equal(toolCalls, 1);
+      assert.equal(puzzleReads, 1);
       assert.equal(requests, 2);
-      assert.equal(state.spent, 600);
+      assert.equal(saved.spent, 600);
     } finally {
-      clearTimeout(timeout);
       await proxy.close();
       await rm(root, { recursive: true, force: true });
     }

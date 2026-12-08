@@ -1,9 +1,10 @@
+import { checkClaims } from "../src/identity.mjs";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../src/worker.mjs";
+import worker from "../src/index.mjs";
 import { AgentState } from "../src/agent-state.mjs";
-import { dispatchWorkflow } from "../src/github.mjs";
+import { dispatchWorkflow } from "@julstok/shared/github";
 
 function memoryStorage() {
   const values = new Map();
@@ -162,4 +163,26 @@ test("deploy configuration is valid JSON and keeps the company account and persi
     { name: "STATE", class_name: "AgentState" },
   ]);
   assert.deepEqual(config.triggers.crons, ["0 8 7-12 12 *"]);
+});
+
+test("claims reject forks, other workflows, changed repository IDs and non-main branches", () => {
+  const c = {
+    repository: "partjarnberg/artofcode-aoc-2026",
+    repository_id: "1453961460",
+    ref: "refs/heads/main",
+    event_name: "workflow_dispatch",
+    workflow_ref:
+      "partjarnberg/artofcode-aoc-2026/.github/workflows/agent.yml@refs/heads/main",
+    run_id: "12345",
+  };
+  assert.equal(checkClaims(c), "12345");
+  for (const key of [
+    "repository",
+    "repository_id",
+    "ref",
+    "event_name",
+    "workflow_ref",
+    "run_id",
+  ])
+    assert.throws(() => checkClaims({ ...c, [key]: "wrong" }));
 });
