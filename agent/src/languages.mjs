@@ -123,7 +123,12 @@ export async function loadInstructions(language) {
 export function dockerfile(language, day) {
   return [
     `FROM ${language.image}`,
-    ...language.environment.map((variable) => `ENV ${variable}`),
+    ...language.environment.map((variable) => {
+      const separator = variable.indexOf("=");
+      const name = variable.slice(0, separator);
+      const value = variable.slice(separator + 1);
+      return `ENV ${name}=${JSON.stringify(value)}`;
+    }),
     "WORKDIR /app",
     `COPY days/${day}/agent/src/ ./src/`,
     `COPY days/${day}/agent/tests/ ./tests/`,
