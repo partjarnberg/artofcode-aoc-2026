@@ -56,6 +56,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
         run: npm --prefix agent run publish
+      - name: Visa budget efter körningen
+        if: always() && inputs.live
+        env:
+          AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
+        run: npm --prefix agent run status
       - name: Spara enbart verifierad publik kod om publiceringen behöver återupptas
         if: failure() && inputs.live
         uses: actions/upload-artifact@v4

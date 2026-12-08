@@ -7,6 +7,7 @@ import {Aoc} from './aoc.mjs';
 import {startModelProxy} from './model-proxy.mjs';
 import {execute,testSolution,solve,exportSolution} from './files.mjs';
 import {runSolver} from './solver.mjs';
+import {publicErrorCode} from './errors.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const mode=process.argv[2];
@@ -61,7 +62,7 @@ async function live() {
       await runSolver({workspace,home:path.join(privateRoot,`home-${dd}`),instructions,readme,aoc,proxy,state,day});
     } catch(error) {failure=error;}
     finally {
-      try {await proxy?.close();} catch(error) {failure ||= error;}
+      try {await proxy?.close();} catch(error) {failure = error;}
       try {
         const status=await state(day,'status');
         if(status.approved.length && (await testSolution(workspace)).passed) {
@@ -75,8 +76,8 @@ async function live() {
       await state(day,'release');
     }
     if(failure || !(await state(day,'status')).approved.includes(2)) {
-      const code=/^(?:budget_exhausted|submission_limit|submission_cooldown|answer_already_attempted|aoc_http_\d+|anthropic_http_\d+|agent_did_not_finish|accepted_solution_changed|private_material_in_output|secret_in_output|cost_exceeded_reservation|incomplete_model_response)$/.test(failure?.message||'')?failure.message:'run_incomplete';
-      console.error(`Day ${day} stopped (${code}). No further puzzles will run in this job. Use the workflow's status mode before retrying.`);
+      const code=publicErrorCode(failure);
+      console.error(`::error::Day ${day} stopped (${code}). No further puzzles will run in this job. Use the workflow's status mode before retrying.`);
       // Do not print raw SDK/API errors, puzzle text, answers or private input to public logs.
       process.exitCode=1;break;
     }

@@ -1,6 +1,7 @@
 import {createServer} from 'node:http';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {config} from './core.mjs';
+import {providerError} from './errors.mjs';
 
 export function stripCaching(value) {
   if(Array.isArray(value)) return value.map(stripCaching);
@@ -55,7 +56,7 @@ export async function startModelProxy({day,state,apiKey,fetcher=fetch}) {
       const upstream=await fetcher('https://api.anthropic.com/v1/messages',{
         method:'POST',redirect:'error',headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Type':'application/json'},
         body:JSON.stringify(body),signal:AbortSignal.timeout(300000)});
-      if(!upstream.ok) throw new Error(`anthropic_http_${upstream.status}`);
+      if(!upstream.ok) throw await providerError(upstream);
       if(body.stream) {
         response.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});
         const decoder=new TextDecoder(),collector=streamUsage();

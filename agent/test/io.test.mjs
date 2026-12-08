@@ -75,3 +75,13 @@ test('real local API proxy reserves before upstream, records usage, and withhold
     assert.ok(!(await response.text()).includes('private-fixture-key'));
   } finally {await proxy.close();}
 });
+
+test('provider diagnostics expose fixed error codes without private response content',async()=>{
+  const {providerError,publicErrorCode}=await import('../src/errors.mjs');
+  const error=await providerError(Response.json({error:{message:'Your credit balance is too low. private-fixture'}},{status:400}));
+  assert.equal(error.message,'anthropic_http_400_billing_limit');
+  assert.equal(publicErrorCode(error),error.message);
+  assert.equal(publicErrorCode(new Error('private-fixture')),'run_incomplete');
+  const other=await providerError(Response.json({error:{message:'Invalid input: private-fixture'}},{status:400}));
+  assert.equal(other.message,'anthropic_http_400');
+});
