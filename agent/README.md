@@ -122,7 +122,7 @@ Repoägare och personer med skrivrätt kan ändra ett workflow som använder sec
 
 ## Kontrollera och starta
 
-En push till `main` som ändrar `agent/` startar [Kontrollera agenten](../.github/workflows/agent-checks.yml). Det workflowet har enbart läsrätt till repot, använder inga API-nycklar och kör tester, Worker-bygge samt Dockerkontroller för alla tre språk. Det löser inga pussel och deployar ingenting.
+En push till `main` som ändrar `agent/` startar [Kontrollera agenten](../.github/workflows/agent-checks.yml). Det workflowet har enbart läsrätt till repot, använder inga API-nycklar och kör tester, Worker-bygge, en lokal startkontroll i Cloudflares körmiljö samt Dockerkontroller för alla tre språk. Det löser inga pussel och deployar ingenting.
 
 Från repots rot, med Node.js 24 eller senare:
 
@@ -131,9 +131,10 @@ npm --prefix agent ci --ignore-scripts
 npm --prefix agent test
 npm --prefix agent run plan
 npm --prefix agent run build:worker
+node agent/test/worker-smoke.mjs
 ```
 
-Testerna använder en lokal modellmock och kostar inget hos Anthropic. `plan` visar språkval och släppta dagar. `build:worker` kontrollerar bygget utan deploy.
+Testerna använder en lokal modellmock och kostar inget hos Anthropic. `plan` visar språkval och släppta dagar. `build:worker` kontrollerar bygget utan deploy. `worker-smoke.mjs` kör den byggda Workern i Miniflare med syntetisk nyckel, lokal lagring och mockat GitHub; inga externa startbegäranden skickas.
 
 Med Docker igång kan du också köra:
 

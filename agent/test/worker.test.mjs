@@ -146,7 +146,7 @@ test("GitHub dispatch targets the intended workflow, branch and inputs", async (
         inputs: { live: "true" },
       });
       assert.equal(options.headers.Authorization, "Bearer fixture");
-      assert.equal(options.redirect, "error");
+      assert.equal(options.redirect, "manual");
       return new Response(null, { status: 204 });
     },
   );

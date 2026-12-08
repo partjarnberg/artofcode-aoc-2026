@@ -9,7 +9,7 @@ export async function dispatchWorkflow(
   const url = `https://api.github.com/repos/${config.repository}/actions/workflows/${workflow}/dispatches`;
   return fetcher(url, {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: "application/vnd.github+json",
