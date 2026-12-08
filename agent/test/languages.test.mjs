@@ -1,6 +1,7 @@
+import { writeFixture } from "./fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, cp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -53,9 +54,7 @@ test("each language limits source files and exports the matching Docker image", 
         assert.equal(allowedFile(other.entryFile, language), false);
       }
       const source = path.join(root, id, "work");
-      await cp(new URL(`./fixtures/${id}`, import.meta.url), source, {
-        recursive: true,
-      });
+      await writeFixture(source, id);
       await assert.rejects(writeSource(source, "../secret", "x", language));
       const target = path.join(root, id, "days/09/agent");
       await exportSolution({

@@ -1,5 +1,6 @@
+import { writeFixture } from "./fixtures.mjs";
 import assert from "node:assert/strict";
-import { mkdtemp, chmod, cp, rm } from "node:fs/promises";
+import { mkdtemp, chmod, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { languages } from "../src/languages.mjs";
@@ -18,9 +19,7 @@ for (const [id, language] of Object.entries(languages)) {
   const image = `aoc-agent-smoke-${id}`;
   try {
     await chmod(root, 0o755);
-    await cp(new URL(`./fixtures/${id}`, import.meta.url), workspace, {
-      recursive: true,
-    });
+    await writeFixture(workspace, id);
     await pullImage(language);
     assert.equal(
       (await testSolution(workspace, language)).passed,

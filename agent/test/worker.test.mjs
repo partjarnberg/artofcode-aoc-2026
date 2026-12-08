@@ -1,4 +1,4 @@
-import {readFile} from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/worker.mjs";
@@ -110,10 +110,14 @@ test("GitHub dispatch targets the intended workflow, branch and inputs", async (
   );
 });
 
- test('deploy configuration is valid JSON and keeps the company account and persisted state binding', async () => {
-  const config = JSON.parse(await readFile(new URL('../wrangler.json', import.meta.url), 'utf8'));
-  assert.equal(config.account_id, '237e39842efc17a2dd3d9966c1e28747');
-  assert.equal(config.name, 'partjarnberg-aoc-2026-agent');
-  assert.deepEqual(config.durable_objects.bindings, [{name:'STATE',class_name:'AgentState'}]);
-  assert.deepEqual(config.triggers.crons, ['0 8 7-12 12 *']);
+test("deploy configuration is valid JSON and keeps the company account and persisted state binding", async () => {
+  const config = JSON.parse(
+    await readFile(new URL("../wrangler.json", import.meta.url), "utf8"),
+  );
+  assert.equal(config.account_id, "237e39842efc17a2dd3d9966c1e28747");
+  assert.equal(config.name, "partjarnberg-aoc-2026-agent");
+  assert.deepEqual(config.durable_objects.bindings, [
+    { name: "STATE", class_name: "AgentState" },
+  ]);
+  assert.deepEqual(config.triggers.crons, ["0 8 7-12 12 *"]);
 });
