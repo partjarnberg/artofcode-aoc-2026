@@ -58,13 +58,55 @@ test("Worker only dispatches once the schedule is enabled and within its year", 
   );
 });
 
-test("dispatch claim persists across retries, including uncertain outcomes", async () => {
+test("unfinished dispatch blocks concurrent retries but expires after 15 minutes", async () => {
   const storage = memoryStorage();
+  const key = "dispatch:2026-12-09";
+  const now = Date.parse("2026-12-09T08:00:00Z");
   const first = new AgentState({ storage }, {});
-  assert.equal(await first.claimDispatch("dispatch:2026-12-09"), true);
+  assert.equal(await first.claimDispatch(key, now), true);
   const restarted = new AgentState({ storage }, {});
-  assert.equal(await restarted.claimDispatch("dispatch:2026-12-09"), false);
-  assert.equal(await restarted.claimDispatch("dispatch:2026-12-10"), true);
+  assert.equal(await restarted.claimDispatch(key, now + 60_000), false);
+  assert.equal(await restarted.claimDispatch(key, now + 15 * 60_000), true);
+  await storage.put(key, "sent");
+  assert.equal(await restarted.claimDispatch(key, now + 60 * 60_000), false);
+});
+
+test("legacy incomplete dispatch markers can recover without changing puzzle state", async () => {
+  const storage = memoryStorage();
+  const object = new AgentState({ storage }, {});
+  await storage.put("day:7", { spent: 819594, published: "a".repeat(40) });
+  for (const saved of ["started", "failed:503"]) {
+    await storage.put("dispatch:2026-12-08", saved);
+    assert.equal(await object.claimDispatch("dispatch:2026-12-08"), true);
+  }
+  assert.deepEqual(await storage.get("day:7"), {
+    spent: 819594,
+    published: "a".repeat(40),
+  });
+});
+
+test("only a confirmed GitHub dispatch permanently marks the date as sent", async () => {
+  for (const outcome of [204, 403, "timeout"]) {
+    const storage = memoryStorage();
+    const object = new AgentState({ storage }, { GITHUB_DISPATCH_TOKEN: "fixture" });
+    let calls = 0;
+    const dispatch = async (workflow, token, inputs) => {
+      calls++;
+      assert.equal(workflow, "agent.yml");
+      assert.equal(token, "fixture");
+      assert.deepEqual(inputs, { live: "true" });
+      if (outcome === "timeout") throw new DOMException("fixture", "TimeoutError");
+      return new Response(null, { status: outcome });
+    };
+    const response = await object.startDailyRun("2026-12-08", dispatch);
+    assert.equal(response.status, outcome === 204 ? 200 : 502);
+    const saved = await storage.get("dispatch:2026-12-08");
+    if (outcome === 204) assert.equal(saved, "sent");
+    else assert.equal(saved.status, "started");
+    const repeated = await object.startDailyRun("2026-12-08", dispatch);
+    assert.equal((await repeated.json()).already_dispatched, outcome === 204);
+    assert.equal(calls, 1);
+  }
 });
 
 test("state refactor preserves approved days, budget, publication and audit data", async () => {

@@ -6,7 +6,7 @@ Worker schemalägger. Actions kör agenten. Claude väljer algoritm och skriver 
 
 ## Börja här om du vill följa koden
 
-1. [`worker.mjs`](src/worker.mjs): `scheduled()` tar emot klockslaget. [`agent-state.mjs`](src/agent-state.mjs) ser till att samma datum bara startas en gång och ber GitHub starta jobbet.
+1. [`worker.mjs`](src/worker.mjs): `scheduled()` tar emot klockslaget. [`agent-state.mjs`](src/agent-state.mjs) hindrar dubbla startbegäranden och ber GitHub starta jobbet.
 2. [`agent.yml`](../.github/workflows/agent.yml): installerar, testar och startar `run.mjs --live`. Secrets finns på GitHub och tilldelas bara de steg som behöver dem.
 3. [`run.mjs`](src/run.mjs): `solveReleasedDays()` hittar återstående dagar. För varje dag väljer `solveDay()` språk, läser instruktionerna och startar agenten.
 4. [`solver.mjs`](src/solver.mjs): `runSolver()` ger Claude instruktionerna och åtta verktyg. Claude läser del 1, skriver kod, kör tester, rättar och lämnar svar. Efter godkänd del 1 kan den läsa och lösa del 2.
@@ -30,6 +30,16 @@ Det är tre delar:
 [`loadInstructions()`](src/languages.mjs) läser `solve.md` och den valda språk-skillen och skickar dem tillsammans som systeminstruktion till SDK:t. README följer med i uppdraget. Själva uppgiften och din privata indata hämtas senare genom verktygen.
 
 Skill-filerna använder `SKILL.md`-formatet, men **vår kod väljer och laddar dem uttryckligen**. Vi använder alltså inte Claude Codes automatiska skill-upptäckt eller `Skill`-verktyg. Det gör språkvalet förutsägbart och håller agentens åtkomst till de åtta verktygen nedan. En ny fil i `skills/` blir inte körbar av sig själv; ett nytt språk behöver också en körprofil och tester.
+
+För **dag 9** läser `solveDay()` först `languagesByDay["9"]`, som är `java`. `loadInstructions()` läser därefter `instructions/solve.md` och `skills/java/SKILL.md`. `runSolver()` ger hela instruktionen till Claude **innan första modellanropet**. Samma Java-instruktion gäller för både del 1 och del 2. När dag 10 börjar skapas en ny agentsession med Erlang-skillen. Skillen väljs alltså av vårt schema, inte av modellen under lösningen.
+
+## Varför både Cloudflare och GitHub?
+
+GitHub Actions erbjuder redan schemaläggning. För att bara starta ett skript varje morgon hade ett enda workflow varit enklare: färre tjänster, ingen dispatch-token och ingen separat Worker-deploy.
+
+Här ger Cloudflare oss också beständigt tillstånd: hur mycket varje dag har kostat, vilka svar som redan lämnats och vad som har publicerats. Durable Object gör ändringarna atomiskt, även när en runner startas om. Actions ger oss i sin tur en färdig Linuxmiljö med Docker och Git där agenten kan arbeta.
+
+Uppdelningen är därför ett medvetet val för att öva orkestrering och hålla en budget över flera körningar. Priset är mer integration och felsökning mellan tjänsterna. Workern gör inte att GitHub-jobbet garanterat börjar exakt kl. 09:00; Actions kan fortfarande köa det. Vi kan flytta själva schemat till GitHub senare och behålla Cloudflare enbart för budget och status om det blir lättare att underhålla.
 
 ## Välj språk per dag
 
@@ -139,7 +149,7 @@ npm run deploy
 
 Deploykommandot kontrollerar företagskontot före uppladdning. En commit/push deployar inte denna separata Worker automatiskt; kör kommandot när dess kod eller `wrangler.json` ändras.
 
-`ENABLED` i `wrangler.json` styr om cron får starta jobb. Schemat `0 8 7-12 12 *` använder UTC och betyder kl. 09:00 svensk tid den 7–12 december. Koden begränsar schemat till **2026**. GitHub kan köa jobbet. En startbegäran sparas före anropet till GitHub; ett osäkert nätverksutfall startas därför inte om blint samma datum. Läs status och starta manuellt vid behov.
+`ENABLED` i `wrangler.json` styr om cron får starta jobb. Schemat `0 8 7-12 12 *` använder UTC och betyder kl. 09:00 svensk tid den 7–12 december. Koden begränsar schemat till **2026**. GitHub kan köa jobbet. En startbegäran låser datumet i 15 minuter. När GitHub bekräftar mottagandet markeras datumet som skickat. Ett avbrutet eller nekat anrop kan därför provas igen efter 15 minuter om en ny schematrigger kommer; låset kan inte fastna permanent. Det ordinarie schemat gör ett försök per dag och lägger inte självt till extra omförsök. Vid behov kan du starta workflowet manuellt. GitHub köar körningar, färdigpublicerade dagar hoppas över och samma sparade budget gäller även vid omkörning.
 
 ## Budget och omförsök
 

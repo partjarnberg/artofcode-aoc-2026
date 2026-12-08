@@ -1,6 +1,8 @@
 import { validDay, transition } from "./core.mjs";
 import { dispatchWorkflow } from "./github.mjs";
 
+const DISPATCH_RETRY_MS = 15 * 60 * 1000;
+
 export class AgentState {
   constructor(ctx, env) {
     this.storage = ctx.storage;
@@ -15,30 +17,42 @@ export class AgentState {
     return this.updateDay(body.operation, body.run);
   }
 
-  async startDailyRun(date) {
+  async startDailyRun(date, dispatch = dispatchWorkflow) {
     const key = `dispatch:${date}`;
-    if (!(await this.claimDispatch(key)))
+    if (!(await this.claimDispatch(key))) {
+      const saved = await this.storage.get(key);
       return Response.json({
-        already_dispatched: true,
-        status: await this.storage.get(key),
+        already_dispatched: saved === "sent",
+        status: saved === "sent" ? "sent" : saved.status,
+        retry_after: saved.retryAfter ?? null,
       });
-    const response = await dispatchWorkflow(
-      "agent.yml",
-      this.env.GITHUB_DISPATCH_TOKEN,
-      { live: "true" },
-    );
+    }
+
+    let response;
+    try {
+      response = await dispatch("agent.yml", this.env.GITHUB_DISPATCH_TOKEN, {
+        live: "true",
+      });
+    } catch (error) {
+      console.error("agent_dispatch_uncertain", { date, error: error.name });
+      return Response.json({ error: "dispatch_uncertain" }, { status: 502 });
+    }
     if (response.status !== 204) {
-      await this.storage.put(key, `failed:${response.status}`);
-      return new Response("Dispatch failed", { status: 502 });
+      console.error("agent_dispatch_rejected", { date, status: response.status });
+      return Response.json({ error: "dispatch_rejected" }, { status: 502 });
     }
     await this.storage.put(key, "sent");
     return Response.json({ dispatched: true });
   }
 
-  async claimDispatch(key) {
+  async claimDispatch(key, now = Date.now()) {
     return this.storage.transaction(async (transaction) => {
-      if (await transaction.get(key)) return false;
-      await transaction.put(key, "started");
+      const saved = await transaction.get(key);
+      if (saved === "sent" || saved?.retryAfter > now) return false;
+      await transaction.put(key, {
+        status: "started",
+        retryAfter: now + DISPATCH_RETRY_MS,
+      });
       return true;
     });
   }
