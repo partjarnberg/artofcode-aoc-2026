@@ -1,5 +1,10 @@
+export function workerOrigin(value) {
+  const origin=String(value||'').trim().replace(/\/$/,'');
+  if (!/^https:\/\/partjarnberg-aoc-2026-agent\.[a-z0-9-]+\.workers\.dev$/.test(origin)) throw new Error('Set AGENT_WORKER_URL to the deployed agent Worker.');
+  return origin;
+}
 export function stateClient(origin,env=process.env) {
-  if (!/^https:\/\/partjarnberg-aoc-2026-agent\.[a-z0-9-]+\.workers\.dev$/.test(origin||'')) throw new Error('Set AGENT_WORKER_URL to the deployed agent Worker.');
+  origin=workerOrigin(origin);
   let token,expires=0;
   return async (day,op,details={})=>{
     if(Date.now()>expires) {

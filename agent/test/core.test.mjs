@@ -53,3 +53,10 @@ test('part order, repeated answers, cooldowns and maximum submissions are enforc
   s=transition(s,{op:'published',commit:'a'.repeat(40)},'1',70000);
   assert.equal(s.published,'a'.repeat(40));
 });
+
+test('Worker URLs accept a trailing slash and whitespace without changing the authentication audience',async()=>{
+  const {workerOrigin}=await import('../src/state-client.mjs');
+  const origin='https://partjarnberg-aoc-2026-agent.artofcode-advent.workers.dev';
+  assert.equal(workerOrigin('  '+origin+'/\n'),origin);
+  for(const value of ['',origin+'/state',origin+'?token=x',origin+'#fragment',origin.replace('https:','http:'),'https://example.com']) assert.throws(()=>workerOrigin(value));
+});
