@@ -1,0 +1,67 @@
+name: Lös dag 07–12 med Claude
+on:
+  workflow_dispatch:
+    inputs:
+      live:
+        description: 'Kör Claude, lämna svar på AoC och pusha kod (högst 5 USD per pussel)'
+        type: boolean
+        default: false
+      status:
+        description: 'Visa budget och godkända delar utan att köra Claude (lämna live avmarkerad)'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  actions: write
+  id-token: write
+concurrency:
+  group: aoc-agent-2026-days-07-12
+  cancel-in-progress: false
+jobs:
+  solve:
+    if: github.ref == 'refs/heads/main' && github.repository == 'partjarnberg/artofcode-aoc-2026'
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - name: Installera agenten
+        run: npm --prefix agent ci --ignore-scripts --no-audit --no-fund
+      - name: Kontrollera flödet utan modellkostnad
+        run: npm --prefix agent test && npm --prefix agent run plan
+      - name: Kontrollera Docker med egen syntetisk testdata
+        run: node agent/test/docker-smoke.mjs
+      - name: Visa sparad status
+        if: inputs.status && !inputs.live
+        env:
+          AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
+        run: npm --prefix agent run status
+      - name: Lös publicerade dagar i ordning
+        if: inputs.live
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AOC_SESSION: ${{ secrets.AOC_SESSION }}
+          AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
+        run: npm --prefix agent run run
+      - name: Publicera verifierade lösningar och trigga analys
+        if: always() && inputs.live
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
+        run: npm --prefix agent run publish
+      - name: Spara enbart verifierad publik kod om publiceringen behöver återupptas
+        if: failure() && inputs.live
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-agent-code-${{ github.run_id }}
+          path: .private/agent/publish/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7

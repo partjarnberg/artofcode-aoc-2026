@@ -1,0 +1,15 @@
+{
+  "year": 2026,
+  "firstDay": 7,
+  "lastDay": 12,
+  "repository": "partjarnberg/artofcode-aoc-2026",
+  "repositoryId": "1453961460",
+  "branch": "main",
+  "model": "claude-sonnet-5-5",
+  "budgetUsdPerPuzzle": 5,
+  "maxOutputTokens": 8192,
+  "maxTurnsPerPuzzle": 80,
+  "maxSubmissionsPerPart": 2,
+  "pythonImage": "python:3.15.2-slim-bookworm",
+  "userAgent": "partjarnberg-aoc-agent/1.0 (+https://github.com/partjarnberg/artofcode-aoc-2026/tree/main/agent)"
+}

@@ -1,0 +1,24 @@
+{
+  "name": "artofcode-aoc-2026-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "plan": "node src/run.mjs --plan",
+    "status": "node src/run.mjs --status",
+    "run": "node src/run.mjs --live",
+    "publish": "node src/publish.mjs",
+    "build:worker": "wrangler deploy --dry-run --outdir dist",
+    "deploy": "node src/check-account.mjs && wrangler deploy"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.337",
+    "cheerio": "1.1.2",
+    "jose": "6.1.3",
+    "turndown": "7.2.2",
+    "zod": "4.1.13"
+  },
+  "devDependencies": { "wrangler": "4.171.1" }
+}
