@@ -136,6 +136,69 @@ En push av språkvalet eller skill-filerna räcker för nästa Actions-körning;
 
 [`container.mjs`](runner/src/container.mjs) kör genererad kod utan nätverk eller hemligheter, som en användare utan rootbehörighet, med skrivskyddat filträd och begränsat minne, CPU och körtid.
 
+## Från verktygsanrop till AoC-svar
+
+Claude väljer verktyg och argument. SDK:n anropar verktygets funktion på Actions-runnern och skickar resultatet tillbaka till modellen, som kan fortsätta eller rätta sin lösning. Följande diagram visar ett exempel för del 1:
+
+```mermaid
+sequenceDiagram
+    participant C as Claude
+    participant R as Runner i Actions
+    participant A as Advent of Code
+    participant D as Docker
+
+    C->>R: read_puzzle(part: 1)
+    R->>A: GET dagens uppgift
+    A-->>R: HTML
+    R-->>C: Uppgiften som Markdown
+
+    loop Implementera, testa och rätta
+        C->>R: write_file(sökväg, kod)
+        R-->>C: Filen sparad
+        C->>R: write_file(sökväg, tester)
+        R-->>C: Filen sparad
+        C->>R: run_tests()
+        R->>D: Kör språkets testkommando
+        D-->>R: Utdata, fel och exitkod
+        R-->>C: Testresultat
+    end
+
+    C->>R: submit_solution(part: 1)
+    R->>D: Kör testerna
+    D-->>R: Resultat
+    alt Testerna godkänns
+        R->>A: GET privat indata, om den inte redan är hämtad
+        A-->>R: Indata
+        R->>D: Verifiera och kör koden med privat indata via stdin
+        D-->>R: Beräknat svar
+        R->>A: POST formulär med level och answer
+        A-->>R: HTML med inlämningsresultat
+        R-->>C: Godkänt, fel eller väntetid
+    else Testerna misslyckas
+        R-->>C: Testfel att rätta
+    end
+
+    Note over C,R: Efter godkänd del 1 kan Claude läsa och lösa del 2
+```
+
+`write_file` sparar källkod och tester i dagens arbetsmapp under `.private/agent/`. [`testSolution()`](runner/src/container.mjs) returnerar `stdout`, `stderr`, exitkod och `passed` från Docker. Claude får återkopplingen genom verktygsresultatet och kan skriva om filerna innan nästa test.
+
+[`submitSolution()`](runner/src/solver.mjs) tar bara emot vilken del som ska lämnas in. Runnern testar koden, kontrollerar att tidigare godkända delar fortfarande fungerar och beräknar svaret med privat indata. Efter AoC-godkännande verifieras filerna på nytt och förbereds för publicering under `days/NN/agent/`.
+
+### Inlämningen använder AoC:s webbformulär
+
+[`aoc.mjs`](runner/src/aoc.mjs) skickar ett vanligt formuläranrop till samma endpoint som webbplatsens svarsfält använder:
+
+```http
+POST https://adventofcode.com/2026/day/{day}/answer
+Content-Type: application/x-www-form-urlencoded
+Cookie: session=<AOC_SESSION>
+
+level=1&answer=<programmets svar>
+```
+
+Adressen och fältnamnen är angivna i koden. Uppgiftens HTML omvandlas till Markdown, och HTML-svaret efter inlämningen tolkas som godkänt, fel eller väntetid. Ett okänt svar stoppar körningen. Integrationen behöver därför följa eventuella ändringar i AoC:s formulär och svarstexter. AoC tar emot det beräknade svaret; källkoden publiceras på GitHub.
+
 ## Vad hamnar i repot?
 
 Lösningen publiceras under `days/NN/agent/`: `src/`, `tests/`, README, Dockerfile och `run.json`. Agenten skriver koden, testerna och README. Systemet skapar Dockerfile och modellrapporten från API:ets faktiska modell-ID:n och tokenantal. `human_interventions` är `null`; systemet gissar inte hur mycket mänsklig hjälp som förekommit.
