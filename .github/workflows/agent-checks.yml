@@ -1,0 +1,31 @@
+name: Kontrollera agenten
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'agent/**'
+      - '.github/workflows/agent-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - name: Installera agenten
+        run: npm --prefix agent ci --ignore-scripts --no-audit --no-fund
+      - name: Testa flödet och språkvalen utan modellkostnad
+        run: npm --prefix agent test && npm --prefix agent run plan
+      - name: Bygg Workern utan deploy
+        run: npm --prefix agent run build:worker
+      - name: Testa Python, Java och Erlang i Docker
+        run: node agent/test/docker-smoke.mjs

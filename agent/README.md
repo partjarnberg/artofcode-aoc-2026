@@ -100,6 +100,8 @@ Repoägare och personer med skrivrätt kan ändra ett workflow som använder sec
 
 ## Kontrollera och starta
 
+En push till `main` som ändrar `agent/` startar [Kontrollera agenten](../.github/workflows/agent-checks.yml). Det workflowet har enbart läsrätt till repot, använder inga API-nycklar och kör tester, Worker-bygge samt Dockerkontroller för alla tre språk. Det löser inga pussel och deployar ingenting.
+
 Från repots rot, med Node.js 24 eller senare:
 
 ```sh
