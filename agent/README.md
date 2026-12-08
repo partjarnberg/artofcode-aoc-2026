@@ -2,19 +2,49 @@
 
 En Cloudflare Worker startar ett GitHub Actions-jobb kl. **09:00 svensk tid** den 7–12 december 2026. Jobbet kör Claude Agent SDK, som löser släppta uppgifter, testar, lämnar svar till AoC och publicerar godkänd kod. Nästa släppta dag körs direkt; färdigpublicerade dagar hoppas över.
 
-Worker schemalägger. Actions kör agenten. Claude väljer algoritm och skriver kod. Docker kör lösningarna. AoC avgör om svaren är rätt.
+## Flödet
+
+```mermaid
+flowchart TD
+    subgraph CF["Cloudflare"]
+        W["Worker · cron kl. 09:00"]
+        S[("Durable Object<br/>Budget, försök och status")]
+        W --> S
+    end
+
+    subgraph GH["GitHub Actions"]
+        A["Hämta repo och hitta återstående dagar"]
+        I["Välj dagens språk<br/>Läs solve.md och språkets SKILL.md"]
+        R["Runner + Claude Agent SDK"]
+        M["Lokala MCP-verktyg"]
+        D["Docker<br/>Kör kod och tester"]
+        V["Verifiera och förbered godkänd kod"]
+        P["Commit och push"]
+        A --> I --> R
+        R <--> M
+        M <--> D
+        R --> V
+        V -->|Nästa släppta dag| I
+        V -->|Körningen avslutad| P
+    end
+
+    S -->|Starta workflow| A
+    A -.->|Läs status via API| S
+    R -.->|Budget och status via API| S
+    R <-->|Modellanrop via budgetproxy| C["Claude · Anthropic API"]
+    M <--> O["Advent of Code<br/>Uppgifter, privat indata och svar"]
+    P -->|Starta publiceringsworkflow| J["Julstök<br/>Registrering och kodanalys"]
+```
+
+Cloudflare startar jobbet och lagrar tillstånd mellan körningarna. Actions kör agenten och dess verktyg. Claude väljer nästa steg utifrån instruktioner och verktygsresultat. AoC bekräftar rätt svar innan koden förbereds för publicering.
 
 ## Vad körs var?
 
-Mappen `agent/` innehåller hela agentlösningen. **All kod i mappen körs inte i Cloudflare.**
-
-| Plats | Ansvar | Kod och instruktioner |
+| Plats | Ansvar | Kod |
 | --- | --- | --- |
-| Cloudflare Worker och Durable Object | Startar dagens GitHub-jobb och sparar budget, inlämningsförsök och status mellan körningar. | `worker/src/` och `shared/`. |
-| GitHub Actions runner | Hämtar repot, väljer språk, läser instruktionerna, kör Claude Agent SDK och dess verktyg samt publicerar lösningen. Docker på samma runner kör kod och tester. | `runner/src/`. **Här läses `solve.md` och `runner/skills/<språk>/SKILL.md`.** |
-| Anthropic | Kör språkmodellen, som tar emot instruktioner och verktygsresultat och väljer nästa steg. | Modellen anropas via API från Actions. Den kör inte själv vår Docker-container eller vårt GitHub-workflow. |
-
-Workerns entrépunkt anges av `main` i `worker/wrangler.json`. Actions-jobbets steg finns i `.github/workflows/agent.yml`. Det är dessa två filer som avgör vad som startas på respektive plats.
+| Cloudflare | Schema, API, budget, inlämningsförsök och beständig status. | `worker/` |
+| GitHub Actions | Språkval, instruktioner, Claude Agent SDK, MCP-verktyg, Docker och publicering. | `runner/` |
+| Anthropic | Modellens resonemang, kodförslag och val av verktygsanrop. | Anropas via Claude API. |
 
 ## Paket och startpunkter
 
@@ -37,7 +67,7 @@ agent/
     └── src/github.mjs          Start av GitHub-workflows
 ```
 
-Varje paket har egna tester och en egen `package.json`. Beroendena går från `worker` och `runner` till `shared`; paketen importerar inte varandras implementation. `shared` innehåller ingen Node- eller Cloudflare-specifik kod. En installation från `agent/` kopplar ihop alla tre, med en gemensam lockfil.
+Varje paket har egna tester och en egen `package.json`. `worker` och `runner` använder `shared` för gemensamma regler och GitHub-anrop. En installation från `agent/` kopplar ihop alla tre, med en gemensam lockfil.
 
 ## Börja här om du vill följa koden
 
@@ -50,7 +80,7 @@ Varje paket har egna tester och en egen `package.json`. Beroendena går från `w
 
 Läs dessa funktioner uppifrån och ned. Budget, filhantering och leverantörsanrop ligger i egna moduler så att huvudflödet går att följa utan deras detaljer.
 
-En push med Actions `GITHUB_TOKEN` startar inte automatiskt andra push-workflows. Därför anropar `startAnalysis()` vårt vanliga publiceringsworkflow uttryckligen. En push från din dator fungerar som tidigare.
+`startAnalysis()` startar publiceringsworkflowet med `workflow_dispatch`, eftersom en push med Actions `GITHUB_TOKEN` inte utlöser nya push-workflows.
 
 ## Vad instruerar Claude?
 
@@ -62,19 +92,7 @@ Det är tre delar:
 | `runner/skills/<språk>/SKILL.md` | Språkets filstruktur, CLI, testkonventioner och kodstil. Endast dagens språk läses. |
 | Repots [`README.md`](../README.md) | Referens för deltagandet och hur en lösning ska publiceras. |
 
-I GitHub Actions läser [`loadInstructions()`](runner/src/languages.mjs) `solve.md` och den valda språk-skillen och skickar dem tillsammans som systeminstruktion till SDK:t. README följer med i uppdraget. Själva uppgiften och din privata indata hämtas senare genom verktygen.
-
-Skill-filerna använder `SKILL.md`-formatet, men **vår kod väljer och laddar dem uttryckligen**. Vi använder alltså inte Claude Codes automatiska skill-upptäckt eller `Skill`-verktyg. Det gör språkvalet förutsägbart och håller agentens åtkomst till de åtta verktygen nedan. En ny fil i `runner/skills/` blir inte körbar av sig själv; ett nytt språk behöver också en körprofil och tester.
-
-För **dag 9** läser `solveDay()` först `languagesByDay["9"]`, som är `java`. `loadInstructions()` läser därefter `runner/instructions/solve.md` och `runner/skills/java/SKILL.md`. `runSolver()` ger hela instruktionen till Claude **innan första modellanropet**. Samma Java-instruktion gäller för både del 1 och del 2. När dag 10 börjar skapas en ny agentsession med Erlang-skillen. Skillen väljs alltså av vårt schema, inte av modellen under lösningen.
-
-## Varför både Cloudflare och GitHub?
-
-GitHub Actions erbjuder redan schemaläggning. För att bara starta ett skript varje morgon hade ett enda workflow varit enklare: färre tjänster, ingen dispatch-token och ingen separat Worker-deploy.
-
-Här ger Cloudflare oss också beständigt tillstånd: hur mycket varje dag har kostat, vilka svar som redan lämnats och vad som har publicerats. Durable Object gör ändringarna atomiskt, även när en runner startas om. Actions ger oss i sin tur en färdig Linuxmiljö med Docker och Git där agenten kan arbeta.
-
-Uppdelningen är därför ett medvetet val för att öva orkestrering och hålla en budget över flera körningar. Priset är mer integration och felsökning mellan tjänsterna. Workern gör inte att GitHub-jobbet garanterat börjar exakt kl. 09:00; Actions kan fortfarande köa det. Vi kan flytta själva schemat till GitHub senare och behålla Cloudflare enbart för budget och status om det blir lättare att underhålla.
+Inför varje dag läser [`loadInstructions()`](runner/src/languages.mjs) `solve.md` och den språk-skill som `languagesByDay` anger. [`runSolver()`](runner/src/solver.mjs) skickar deras innehåll som `systemPrompt` före första modellanropet. Instruktionen gäller för båda delarna. Repots README följer med i uppdraget; uppgift och privat indata hämtas genom verktygen.
 
 ## Välj språk per dag
 
@@ -103,7 +121,9 @@ Samma språkval bestämmer vilken skill som läses, vilka filer agenten får skr
 
 En push av språkvalet eller skill-filerna räcker för nästa Actions-körning; den kräver ingen Worker-deploy. Byt inte språk mitt i en delvis färdig dag. Omkörningar återanvänder dagens tidigare publicerade agentkod och budget. Redan färdigpublicerade dagar skrivs inte om automatiskt.
 
-## Verktygen agenten kan använda
+## MCP-verktyg
+
+[`solver.mjs`](runner/src/solver.mjs) registrerar åtta verktyg i SDK:ts lokala MCP-server med `createSdkMcpServer()`. Verktygens implementation körs på Actions-runnern.
 
 | Verktyg | Vad det gör |
 | --- | --- |
@@ -114,7 +134,7 @@ En push av språkvalet eller skill-filerna räcker för nästa Actions-körning;
 | `run_solution` | Testkör med syntetisk indata. |
 | `submit_solution` | Kör testerna, kontrollerar tidigare godkända delar och räknar själv fram svaret från privat indata innan det skickas till AoC. |
 
-Claude får ingen fri terminal eller GitHub-nyckel. [`container.mjs`](runner/src/container.mjs) kör genererad kod utan nätverk eller hemligheter, som en användare utan rootbehörighet, med skrivskyddat filträd och begränsat minne, CPU och körtid.
+[`container.mjs`](runner/src/container.mjs) kör genererad kod utan nätverk eller hemligheter, som en användare utan rootbehörighet, med skrivskyddat filträd och begränsat minne, CPU och körtid.
 
 ## Vad hamnar i repot?
 
@@ -126,7 +146,7 @@ Filerna kontrolleras före publicering. Om publiceringen misslyckas sparar Actio
 
 ## Nycklar i ett publikt repo
 
-**Konfigurationen är publik. Hemligheterna är det inte.** Spara aldrig riktiga nycklar i filer, commits, issues eller chattar.
+Konfigurationen ligger i repot. API-nycklar och AoC-session sparas som secrets hos GitHub respektive Cloudflare enligt tabellen.
 
 | Namn | Var det sparas | Vad det används till |
 | --- | --- | --- |
@@ -218,4 +238,4 @@ Vid ett stopp: läs jobbets felkod och kör sedan med `status` markerad och `liv
 
 För att justera hur agenten arbetar: börja i `solve.md` eller relevant `SKILL.md`. För att lägga till ett språk: lägg till en skill, en körprofil och en syntetisk fixture för Dockerkontrollen. Huvudflödet behöver inte skrivas om.
 
-Referenser: [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), [SDK:ts inbyggda skill-laddning](https://code.claude.com/docs/en/agent-sdk/skills), [Anthropics priser](https://platform.claude.com/docs/en/about-claude/pricing), [GitHub-token och workflow-triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow), [Cloudflare cron i UTC](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
+Referenser: [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), [MCP-verktyg i Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/custom-tools), [Anthropics priser](https://platform.claude.com/docs/en/about-claude/pricing), [GitHub-token och workflow-triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow), [Cloudflare cron i UTC](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
