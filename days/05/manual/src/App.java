@@ -1,3 +1,5 @@
+import model.Instruction;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -12,6 +14,7 @@ import static java.lang.Long.toOctalString;
 import static java.util.Arrays.stream;
 import static java.util.List.of;
 import static java.util.stream.Collectors.joining;
+import static model.Instruction.*;
 
 public class App {
 
@@ -27,35 +30,21 @@ public class App {
         }
 
         void push(final String button) {
-            switch (button) {
-                case "[oct]" -> display = toOctalString(getDisplayAsDigits());
-                case "[bksp]" -> {
-                    if (display.length() <= 1)
-                        display = "0";
-                    else
-                        display = display.substring(0, display.length() - 1);
-                }
-                case String text when text.matches("\\[[0-9]+]") -> {
-                    final String factor = text.substring(1, text.length() - 1);
-                    display = display.equals("0") ? factor : display + factor;
-                }
-                case String text when text.matches("\\[\\*[0-9]+]") -> {
-                    final String factor = text.substring(2, text.length() - 1);
-                    display = Long.toString(getDisplayAsDigits() * parseLong(factor));
-                }
-                case String text when text.matches("\\[/[0-9]+]") -> {
-                    final String factor = text.substring(2, text.length() - 1);
-                    display = Long.toString(Math.floorDiv(getDisplayAsDigits(), parseLong(factor)));
-                }
-                case String text when text.matches("\\[[0-9]+->[0-9]+]") -> {
-                    final String[] parts = text.substring(1, text.length() - 1).split("->");
-                    final String from = parts[0],  to = parts[1];
-                    display = display.replace(from, to);
-                }
-                default -> throw new IllegalArgumentException(
-                        "Unknown instruction: " + button
-                );
-            }
+            display = switch (parseInstruction(button)) {
+                case Append(String digits) when display.equals("0") -> digits;
+                case Append(String digits) -> display + digits;
+
+                case Multiply(long factor)  -> Long.toString(getDisplayAsDigits() * factor);
+
+                case Divide(long factor) -> Long.toString(Math.floorDiv(getDisplayAsDigits(), factor));
+
+                case Replace(String from, String to) -> display.replace(from, to);
+
+                case Octal() -> toOctalString(getDisplayAsDigits());
+
+                case Backspace() when display.length() <= 1 -> "0";
+                case Backspace() -> display.substring(0, display.length() - 1);
+            };
         }
 
         Long getDisplayAsDigits() {
