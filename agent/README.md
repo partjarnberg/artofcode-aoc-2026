@@ -4,6 +4,18 @@ En Cloudflare Worker startar ett GitHub Actions-jobb kl. **09:00 svensk tid** de
 
 Worker schemalägger. Actions kör agenten. Claude väljer algoritm och skriver kod. Docker kör lösningarna. AoC avgör om svaren är rätt.
 
+## Vad körs var?
+
+Mappen `agent/` innehåller hela agentlösningen. **All kod i mappen körs inte i Cloudflare.**
+
+| Plats | Ansvar | Kod och instruktioner |
+| --- | --- | --- |
+| Cloudflare Worker och Durable Object | Startar dagens GitHub-jobb och sparar budget, inlämningsförsök och status mellan körningar. | `worker.mjs`, `agent-state.mjs` och deras beroenden. |
+| GitHub Actions runner | Hämtar repot, väljer språk, läser instruktionerna, kör Claude Agent SDK och dess verktyg samt publicerar lösningen. Docker på samma runner kör kod och tester. | `run.mjs`, `solver.mjs`, `languages.mjs`, `publish.mjs` med flera. **Här läses `solve.md` och `skills/<språk>/SKILL.md`.** |
+| Anthropic | Kör språkmodellen, som tar emot instruktioner och verktygsresultat och väljer nästa steg. | Modellen anropas via API från Actions. Den kör inte själv vår Docker-container eller vårt GitHub-workflow. |
+
+Workerns entrépunkt anges av `main` i `wrangler.json`. Actions-jobbets steg finns i `.github/workflows/agent.yml`. Det är dessa två filer som avgör vad som startas på respektive plats.
+
 ## Börja här om du vill följa koden
 
 1. [`worker.mjs`](src/worker.mjs): `scheduled()` tar emot klockslaget. [`agent-state.mjs`](src/agent-state.mjs) hindrar dubbla startbegäranden och ber GitHub starta jobbet.
@@ -27,7 +39,7 @@ Det är tre delar:
 | `skills/<språk>/SKILL.md` | Språkets filstruktur, CLI, testkonventioner och kodstil. Endast dagens språk läses. |
 | Repots [`README.md`](../README.md) | Referens för deltagandet och hur en lösning ska publiceras. |
 
-[`loadInstructions()`](src/languages.mjs) läser `solve.md` och den valda språk-skillen och skickar dem tillsammans som systeminstruktion till SDK:t. README följer med i uppdraget. Själva uppgiften och din privata indata hämtas senare genom verktygen.
+I GitHub Actions läser [`loadInstructions()`](src/languages.mjs) `solve.md` och den valda språk-skillen och skickar dem tillsammans som systeminstruktion till SDK:t. README följer med i uppdraget. Själva uppgiften och din privata indata hämtas senare genom verktygen.
 
 Skill-filerna använder `SKILL.md`-formatet, men **vår kod väljer och laddar dem uttryckligen**. Vi använder alltså inte Claude Codes automatiska skill-upptäckt eller `Skill`-verktyg. Det gör språkvalet förutsägbart och håller agentens åtkomst till de åtta verktygen nedan. En ny fil i `skills/` blir inte körbar av sig själv; ett nytt språk behöver också en körprofil och tester.
 
