@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "source": "participant_report",
+  "tool": {
+    "name": "claude-agent-sdk",
+    "version": "0.3.337"
+  },
+  "human_interventions": null,
+  "models": [
+    {
+      "provider": "anthropic",
+      "model_id": "claude-sonnet-5-5",
+      "requests": 14,
+      "input_tokens": 362117,
+      "output_tokens": 9536
+    }
+  ]
+}
