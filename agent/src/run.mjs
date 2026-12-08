@@ -57,7 +57,9 @@ async function live() {
         if(await access(source).then(()=>true,()=>false)) await cp(source,path.join(workspace,folder),{recursive:true,dereference:false});
       }
       await aoc.getPage();await aoc.input();
-      proxy=await startModelProxy({day,state,apiKey:process.env.ANTHROPIC_API_KEY});
+      // The first SDK prompt contains only the public README/instructions. Private
+      // puzzle data is supplied by tools in later turns, whose errors stay redacted.
+      proxy=await startModelProxy({day,state,apiKey:process.env.ANTHROPIC_API_KEY,initialPromptIsPublic:true});
       console.log(`Day ${day}: autonomous solver started.`);
       await runSolver({workspace,home:path.join(privateRoot,`home-${dd}`),instructions,readme,aoc,proxy,state,day});
     } catch(error) {failure=error;}

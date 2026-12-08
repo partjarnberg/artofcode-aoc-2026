@@ -83,10 +83,14 @@ test('provider diagnostics expose fixed error codes without private response con
   const {providerError,publicErrorCode}=await import('../src/errors.mjs');
   const error=await providerError(Response.json({error:{message:'Your credit balance is too low. private-fixture'}},{status:400}));
   assert.equal(error.message,'anthropic_http_400_billing_limit');
+  assert.equal(error.publicDiagnostic,undefined);
   assert.equal(publicErrorCode(error),error.message);
   assert.equal(publicErrorCode(new Error('private-fixture')),'run_incomplete');
   const other=await providerError(Response.json({error:{message:'Invalid input: private-fixture'}},{status:400}));
   assert.equal(other.message,'anthropic_http_400');
+  const publicError = await providerError(Response.json({error: {message: 'Invalid metadata: fixture-secret'}}, {status: 400}),
+    {publicPrompt: true, secrets: ['fixture-secret']});
+  assert.equal(publicError.publicDiagnostic, 'Invalid metadata: [redacted]');
 });
 
 test('definitive API errors release only their reservation and stop SDK retries', async () => {

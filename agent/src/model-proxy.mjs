@@ -43,10 +43,10 @@ export function streamUsage() {
     result() {if(!finished || !model) throw new Error('incomplete_model_response');return {model,usage};}
   };
 }
-export async function startModelProxy({day,state,apiKey,fetcher=fetch}) {
+export async function startModelProxy({day,state,apiKey,fetcher=fetch,initialPromptIsPublic=false}) {
   if(!apiKey) throw new Error('ANTHROPIC_API_KEY is missing.');
   const localKey=randomBytes(32).toString('hex');
-  const pending=new Set();let failure;
+  const pending=new Set();let failure;let requests=0;
   const server=createServer((request,response)=>{
     const task=(async()=>{
       if(request.method!=='POST' || !/^\/v1\/messages(?:\?.*)?$/.test(request.url) || request.headers['x-api-key']!==localKey) {
@@ -55,13 +55,17 @@ export async function startModelProxy({day,state,apiKey,fetcher=fetch}) {
       if (failure) throw failure;
       let text='';for await(const chunk of request) {text+=chunk;if(Buffer.byteLength(text)>2_000_000) throw new Error('model_request_too_large');}
       const body=prepareMessage(JSON.parse(text));
+      const firstRequest = requests++ === 0;
       const id=randomUUID();await state(day,'reserve',{id});
       // Reservations are persisted before the paid request; interrupted/unknown outcomes stay reserved.
       const upstream=await fetcher('https://api.anthropic.com/v1/messages',{
         method:'POST',redirect:'error',headers:{'x-api-key':apiKey,'anthropic-version':config.apiVersion,'Content-Type':'application/json'},
         body:JSON.stringify(body),signal:AbortSignal.timeout(300000)});
       if (!upstream.ok) {
-        const error = await providerError(upstream);
+        const publicPrompt = initialPromptIsPublic && firstRequest &&
+          body.messages?.length === 1 && body.messages[0].role === 'user';
+        const error = await providerError(upstream, {publicPrompt, secrets: [apiKey, localKey]});
+        if (error.publicDiagnostic) console.error(JSON.stringify({providerValidation: error.publicDiagnostic}));
         failure ||= error;
         await state(day, 'reject', {id, status: upstream.status});
         throw error;

@@ -6,7 +6,7 @@ export function publicErrorCode(error) {
 
 // Translate provider messages into fixed codes. Never log the original error body:
 // a validation error can contain snippets from the private prompt or input.
-export async function providerError(response) {
+export async function providerError(response, {publicPrompt = false, secrets = []} = {}) {
   const body = await response.json().catch(() => ({}));
   const message = String(body.error?.message || '').toLowerCase();
   let reason = '';
@@ -17,5 +17,13 @@ export async function providerError(response) {
   else if (/beta/.test(message)) reason = 'beta_feature';
   else if (/service_tier/.test(message)) reason = 'service_tier';
   else if (/permission/.test(message)) reason = 'permission';
-  return new Error(`anthropic_http_${response.status}${reason ? '_'+reason : ''}`);
+  const error = new Error(`anthropic_http_${response.status}${reason ? '_'+reason : ''}`);
+  // Only the initial prompt is public repository instructions. Later tool results
+  // can contain private AoC material, so their provider messages must stay hidden.
+  if (publicPrompt) {
+    let diagnostic = String(body.error?.message || 'Non-JSON error response');
+    for (const secret of secrets.filter(Boolean)) diagnostic = diagnostic.replaceAll(secret, '[redacted]');
+    error.publicDiagnostic = diagnostic.slice(0, 1000);
+  }
+  return error;
 }
