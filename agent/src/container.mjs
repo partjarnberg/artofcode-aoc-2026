@@ -8,7 +8,9 @@ export async function pullImage(language) {
     timeout: 180_000,
   });
   if (result.code !== 0)
-    throw new Error(`${language.name} Docker image is unavailable.`);
+    throw new Error(
+      `${language.name} Docker image ${language.image} is unavailable: ${result.stderr}`,
+    );
 }
 
 export async function runInContainer(root, language, command, input = "") {

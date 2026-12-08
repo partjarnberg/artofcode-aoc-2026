@@ -21,10 +21,11 @@ for (const [id, language] of Object.entries(languages)) {
     await chmod(root, 0o755);
     await writeFixture(workspace, id);
     await pullImage(language);
+    const tests = await testSolution(workspace, language);
     assert.equal(
-      (await testSolution(workspace, language)).passed,
+      tests.passed,
       true,
-      `${id}: tests and isolation`,
+      `${id}: tests and isolation: ${tests.stderr} ${tests.stdout}`,
     );
     assert.equal(await solve(workspace, 1, "4\n7\n", language), "11");
     assert.equal(await solve(workspace, 2, "4\n7\n", language), "22");
@@ -70,6 +71,11 @@ for (const [id, language] of Object.entries(languages)) {
     console.log(
       `${language.name}: isolation, tests, stdin, both parts and exported Docker image passed.`,
     );
+  } catch (error) {
+    console.error(
+      `::error::${error.message.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A")}`,
+    );
+    throw error;
   } finally {
     await execute("docker", ["image", "rm", "--force", image]);
     await rm(root, { recursive: true, force: true });
