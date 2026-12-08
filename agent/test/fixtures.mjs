@@ -11,8 +11,7 @@ def solve(part, numbers):
 if __name__ == "__main__":
     print(solve(int(sys.argv[2]), map(int, sys.stdin.read().split())))
 `,
-    "tests/test_solution.py": String.raw`import os
-import unittest
+    "tests/test_solution.py": String.raw`import unittest
 from src.main import solve
 
 class SolutionTest(unittest.TestCase):
@@ -20,12 +19,6 @@ class SolutionTest(unittest.TestCase):
         self.assertEqual(solve(1, [4, 7]), 11)
         self.assertEqual(solve(2, [4, 7]), 22)
 
-    def test_isolation(self):
-        self.assertEqual(os.getuid(), 65532)
-        for key in ('ANTHROPIC_API_KEY', 'AOC_SESSION', 'GH_TOKEN', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN'):
-            self.assertNotIn(key, os.environ)
-        with self.assertRaises(OSError):
-            open('/app/forbidden.txt', 'w')
 `,
   },
   java: {
@@ -43,23 +36,11 @@ public class App {
     }
 }
 `,
-    "tests/AppTest.java": String.raw`import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-
-public class AppTest {
-    public static void main(String[] args) throws Exception {
+    "tests/AppTest.java": String.raw`public class AppTest {
+    public static void main(String[] args) {
         assert App.solve(1, "4 7") == 11;
         assert App.solve(2, "4 7") == 22;
-        for (String key : new String[]{"ANTHROPIC_API_KEY", "AOC_SESSION", "GH_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"}) {
-            assert System.getenv(key) == null;
-        }
-        try {
-            Files.writeString(Path.of("/app/forbidden.txt"), "blocked");
-            throw new AssertionError("Workspace must be read only");
-        } catch (IOException expected) {
-            System.out.println("Passed 7 tests.");
-        }
+        System.out.println("Passed 2 tests.");
     }
 }
 `,
@@ -88,10 +69,6 @@ read_input(Lines) ->
 parts_test() ->
     ?assertEqual(11, solution:solve(1, [4, 7])),
     ?assertEqual(22, solution:solve(2, [4, 7])).
-
-isolation_test() ->
-    [?assertEqual(false, os:getenv(Key)) || Key <- ["ANTHROPIC_API_KEY", "AOC_SESSION", "GH_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"]],
-    ?assertMatch({error, _}, file:write_file("/app/forbidden.txt", <<"blocked">>)).
 `,
   },
 };

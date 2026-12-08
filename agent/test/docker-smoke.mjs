@@ -31,6 +31,16 @@ for (const [id, language] of Object.entries(languages)) {
     assert.equal(await solve(workspace, 2, "4\n7\n", language), "22");
     const uid = await runInContainer(workspace, language, ["id", "-u"]);
     assert.equal(uid.stdout.trim(), "65532", `${id}: unprivileged user`);
+    const isolation = await runInContainer(workspace, language, [
+      "sh",
+      "-ec",
+      'test -z "${ANTHROPIC_API_KEY+x}"; test -z "${AOC_SESSION+x}"; test -z "${GH_TOKEN+x}"; test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN+x}"; ! touch /app/forbidden.txt',
+    ]);
+    assert.equal(
+      isolation.code,
+      0,
+      `${id}: container must withhold secrets and reject writes`,
+    );
     const target = path.join(root, "days/09/agent");
     await exportSolution({
       source: workspace,
