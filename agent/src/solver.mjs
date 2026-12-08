@@ -54,6 +54,9 @@ export async function runSolver({workspace,home,instructions,readme,aoc,proxy,st
         env:{PATH:process.env.PATH,HOME:home,TMPDIR:path.join(home,'tmp'),
           ANTHROPIC_API_KEY:proxy.key,ANTHROPIC_BASE_URL:proxy.url,
           CLAUDE_CODE_MAX_OUTPUT_TOKENS:String(config.maxOutputTokens),
+          // All eight tools are known upfront. Avoid SDK beta-only tool discovery
+          // and progress display fields behind our deliberately stable API route.
+          ENABLE_TOOL_SEARCH:'false',CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS:'1',
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',DISABLE_TELEMETRY:'1',DISABLE_ERROR_REPORTING:'1',DISABLE_AUTOUPDATER:'1'},
         stderr:()=>{} }});
     for await(const message of stream) if(message.type==='result') result=message;

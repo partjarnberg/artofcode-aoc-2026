@@ -96,7 +96,7 @@ Cron-uttrycket `0 8 7-12 12 *` använder UTC. Koden begränsar schemat till **20
 
 Budgeten är **högst 5 USD per dagspussel**, sammanlagt för båda delarna och alla omkörningar. Den nollställs inte när Actions startas om. Sex pussel har alltså tillsammans högst 30 USD i budgeterad modellanvändning. GitHub/Cloudflare och eventuell skatt ingår inte i modellbudgeten.
 
-API-anropen använder kontraktsversion `2026-10-21`, samma version som den installerade klienten. SDK:ts beta-baserade progressvisning normaliseras till det stabila visningsläget; privata modellsvar skrivs inte till Actions-loggen.
+API-anropen använder kontraktsversion `2026-10-21`, samma version som den installerade klienten. SDK:ts experimentella API-funktioner och dynamiska verktygssökning är avstängda; våra åtta verktyg laddas direkt. Proxyn normaliserar även beta-baserad progressvisning till det stabila visningsläget; privata modellsvar skrivs inte till Actions-loggen.
 
 Priskontrollen är skriven för `claude-sonnet-5-5`: 2 USD per miljon indatatoken och 10 USD per miljon utdatatoken, kontrollerat 8 december 2026. Högst 8 192 utdatatoken tillåts per anrop. Premiumfunktioner och serververktyg är blockerade och prompt-cache-skrivningar stängs av.
 
