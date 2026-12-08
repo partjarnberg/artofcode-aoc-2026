@@ -1,4 +1,5 @@
 import {createRemoteJWKSet,jwtVerify} from 'jose';
+import {repairRejectedRun} from './repair-rejected-run.mjs';
 import {config,validDay,isCronDate,availableDays,transition} from './core.mjs';
 const keys=createRemoteJWKSet(new URL('https://token.actions.githubusercontent.com/.well-known/jwks'));
 export function checkClaims(claims) {
@@ -59,8 +60,10 @@ export class AgentState {
       const {operation,run}=body; validDay(operation.day);
       const state=await this.ctx.storage.transaction(async tx=>{
         const key=`day:${operation.day}`;
-        const next=transition(await tx.get(key),operation,run);
-        if(operation.op!=='status') await tx.put(key,next);
+        const saved = await tx.get(key);
+        const repaired = repairRejectedRun(saved, operation.day);
+        const next=transition(repaired,operation,run);
+        if(operation.op!=='status' || repaired !== saved) await tx.put(key,next);
         return next;
       });
       return Response.json(state);

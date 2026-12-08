@@ -1,5 +1,6 @@
 import {config} from './core.mjs';
 import {providerError, publicErrorCode} from './errors.mjs';
+import {prepareMessage} from './model-proxy.mjs';
 import {pathToFileURL} from 'node:url';
 
 // Read model metadata and count a synthetic message. Neither call generates tokens.
@@ -8,7 +9,7 @@ export async function checkProvider(apiKey, fetcher = fetch) {
   if (!apiKey) throw new Error('missing_anthropic_key');
   const headers = {
     'x-api-key': apiKey,
-    'anthropic-version': '2023-06-01',
+    'anthropic-version': config.apiVersion,
     'Content-Type': 'application/json',
   };
   const request = async (endpoint, options = {}) => {
@@ -19,9 +20,14 @@ export async function checkProvider(apiKey, fetcher = fetch) {
     return response.json();
   };
   await request(`models/${config.model}`);
+  const {model, messages, thinking} = prepareMessage({
+    model: config.model, max_tokens: config.maxOutputTokens,
+    thinking: {type: 'adaptive', display: 'updates'},
+    messages: [{role: 'user', content: 'Reply with OK.'}],
+  });
   const counted = await request('messages/count_tokens', {
     method: 'POST',
-    body: JSON.stringify({model: config.model, messages: [{role: 'user', content: 'Reply with OK.'}]}),
+    body: JSON.stringify({model, messages, thinking}),
   });
   if (!Number.isSafeInteger(counted.input_tokens)) throw new Error('missing_usage');
   return {model: config.model, access: 'ok', generatedTokens: 0};

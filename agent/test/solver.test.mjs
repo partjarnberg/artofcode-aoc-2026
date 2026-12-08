@@ -16,6 +16,7 @@ test('production solver options and real MCP schemas work with a mock model API'
   const proxy=await startModelProxy({day:7,apiKey:'mock-only',state,fetcher:async(url,options)=>{
     requests++;const body=JSON.parse(options.body);assert.equal(body.model,config.model);
     assert.ok(body.max_tokens<=config.maxOutputTokens);
+    assert.notEqual(body.thinking?.display, 'updates', 'Beta-only display requires a header the proxy deliberately does not forward');
     if(body.thinking?.type==='enabled') assert.ok(body.thinking.budget_tokens<body.max_tokens,'Thinking must fit inside max_tokens');
     const first=requests===1;
     const events=[

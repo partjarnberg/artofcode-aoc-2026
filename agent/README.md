@@ -96,6 +96,8 @@ Cron-uttrycket `0 8 7-12 12 *` använder UTC. Koden begränsar schemat till **20
 
 Budgeten är **högst 5 USD per dagspussel**, sammanlagt för båda delarna och alla omkörningar. Den nollställs inte när Actions startas om. Sex pussel har alltså tillsammans högst 30 USD i budgeterad modellanvändning. GitHub/Cloudflare och eventuell skatt ingår inte i modellbudgeten.
 
+API-anropen använder kontraktsversion `2026-10-21`, samma version som den installerade klienten. SDK:ts beta-baserade progressvisning normaliseras till det stabila visningsläget; privata modellsvar skrivs inte till Actions-loggen.
+
 Priskontrollen är skriven för `claude-sonnet-5-5`: 2 USD per miljon indatatoken och 10 USD per miljon utdatatoken, kontrollerat 8 december 2026. Högst 8 192 utdatatoken tillåts per anrop. Premiumfunktioner och serververktyg är blockerade och prompt-cache-skrivningar stängs av.
 
 Före varje anrop reserveras **2,20 USD**, tillräckligt för modellens hela kontextfönster plus maximal utdata enligt de priserna. Efter ett fullständigt svar avräknas den rapporterade användningen. Detta är medvetet försiktigt: en körning kan stanna innan hela femdollarsbudgeten har förbrukats, när resten inte räcker till en ny reservation. Ett uttryckligt HTTP-felsvar från Anthropic släpper reservationen för det anropet, eftersom nekade anrop inte debiteras. Vid nätverksavbrott eller okänd debitering ligger reservationen kvar. Den får inte släppas utan att den faktiska förbrukningen först har kontrollerats hos Anthropic.

@@ -33,6 +33,9 @@ test('model requests forbid premium and server tools, strip caches, and cap outp
   const base={model:config.model,max_tokens:16000,messages:[{role:'user',content:[{type:'text',text:'Hi',cache_control:{type:'ephemeral',ttl:'1h'}}]}]};
   const result=prepareMessage(base);assert.equal(result.max_tokens,8192);assert.equal(result.service_tier,'standard_only');
   assert.equal(result.messages[0].content[0].cache_control,undefined);assert.ok(base.messages[0].content[0].cache_control);
+  const withUpdates = {...base, thinking: {type: 'adaptive', display: 'updates'}};
+  assert.deepEqual(prepareMessage(withUpdates).thinking, {type: 'adaptive', display: 'omitted'});
+  assert.equal(withUpdates.thinking.display, 'updates');
   assert.throws(()=>prepareMessage({...base,model:'another-model'}));
   assert.throws(()=>prepareMessage({...base,tools:[{type:'web_search_20250305',name:'web_search'}]}));
   assert.throws(()=>prepareMessage({...base,speed:'fast'}));
@@ -65,7 +68,7 @@ test('real local API proxy reserves before upstream, records usage, and withhold
   let s=transition(null,{op:'claim'},'123');let calls=0;
   const state=async(day,op,body)=>{s=transition(s,{op,...body},'123');return s;};
   const proxy=await startModelProxy({day:7,state,apiKey:'private-fixture-key',fetcher:async(url,options)=>{
-    calls++;assert.equal(Object.keys(s.reservations).length,1);assert.equal(options.headers['x-api-key'],'private-fixture-key');
+    calls++;assert.equal(options.headers['anthropic-version'], '2026-10-21');assert.equal(Object.keys(s.reservations).length,1);assert.equal(options.headers['x-api-key'],'private-fixture-key');
     return Response.json({model:config.model,usage:{input_tokens:10,output_tokens:2},content:[{type:'text',text:'done'}]});
   }});
   try {
@@ -130,6 +133,7 @@ test('provider check only reads model metadata and counts a synthetic message', 
   const calls = [];
   const result = await checkProvider('fixture', async (url, options) => {
     calls.push(url);
+    assert.equal(options.headers['anthropic-version'], '2026-10-21');
     if (url.endsWith('/count_tokens')) {
       assert.deepEqual(JSON.parse(options.body).messages, [{role: 'user', content: 'Reply with OK.'}]);
       return Response.json({input_tokens: 5});

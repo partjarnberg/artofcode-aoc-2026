@@ -73,3 +73,23 @@ test('rejection settlement requires the request owner and an explicit HTTP error
   assert.equal(state.spent, 0);
   assert.deepEqual(state.reservations, {});
 });
+
+
+test('one-off rejected-run repair preserves audit and never touches other spending or runs', async () => {
+  const {repairRejectedRun} = await import('../src/repair-rejected-run.mjs');
+  const run = '48046597047';
+  let original = transition(null, {op: 'claim'}, run);
+  for (let i=0; i<2; i++) original = transition(original, {op: 'reserve', id: crypto.randomUUID()}, run);
+  original = transition(original, {op: 'release'}, run);
+  const repaired = repairRejectedRun(original, 7);
+  assert.deepEqual(repaired.reservations, {});
+  assert.deepEqual(repaired.reconciledRejectedRun.reservations, original.reservations);
+  assert.equal(repaired.spent, 0);
+  assert.equal(repairRejectedRun(repaired, 7), repaired);
+  assert.equal(repairRejectedRun(original, 8), original);
+  for (const changed of [
+    {...original, spent: 1}, {...original, approved: [1]},
+    {...original, lease: {run: '2', until: Date.now()+60000}},
+    {...original, reservations: {x: {run: '2', amount: 4_400_000}}},
+  ]) assert.equal(repairRejectedRun(changed, 7), changed);
+});

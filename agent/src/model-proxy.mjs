@@ -17,6 +17,9 @@ export function prepareMessage(original) {
   const body=stripCaching(original);
   // SDK-side compaction still works; avoid server-side edits/beta features in this budgeted route.
   delete body.context_management;
+  // Claude Code requests beta-only progress updates. This headless job does not
+  // display them, so use the stable display mode without forwarding beta headers.
+  if (body.thinking?.display === 'updates') body.thinking.display = 'omitted';
   body.max_tokens=Math.min(body.max_tokens,config.maxOutputTokens);
   body.service_tier='standard_only';
   return body;
@@ -55,7 +58,7 @@ export async function startModelProxy({day,state,apiKey,fetcher=fetch}) {
       const id=randomUUID();await state(day,'reserve',{id});
       // Reservations are persisted before the paid request; interrupted/unknown outcomes stay reserved.
       const upstream=await fetcher('https://api.anthropic.com/v1/messages',{
-        method:'POST',redirect:'error',headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Type':'application/json'},
+        method:'POST',redirect:'error',headers:{'x-api-key':apiKey,'anthropic-version':config.apiVersion,'Content-Type':'application/json'},
         body:JSON.stringify(body),signal:AbortSignal.timeout(300000)});
       if (!upstream.ok) {
         const error = await providerError(upstream);

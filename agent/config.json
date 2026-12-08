@@ -11,5 +11,6 @@
   "maxTurnsPerPuzzle": 80,
   "maxSubmissionsPerPart": 2,
   "pythonImage": "python:3.15.2-slim-bookworm",
-  "userAgent": "partjarnberg-aoc-agent/1.0 (+https://github.com/partjarnberg/artofcode-aoc-2026/tree/main/agent)"
+  "userAgent": "partjarnberg-aoc-agent/1.0 (+https://github.com/partjarnberg/artofcode-aoc-2026/tree/main/agent)",
+  "apiVersion": "2026-10-21"
 }
