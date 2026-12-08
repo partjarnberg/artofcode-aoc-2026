@@ -1,11 +1,13 @@
 // Runs on the GitHub runner even in plan mode; no model, AoC or personal input.
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,chmod,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {config} from '../src/core.mjs';
 import {execute,writeSource,testSolution,solve} from '../src/files.mjs';
 const root=await mkdtemp(path.join(tmpdir(),'aoc-docker-'));
+// The unprivileged container user must be able to traverse the mounted fixture.
+await chmod(root,0o755);
 try {
   assert.equal((await execute('docker',['pull',config.pythonImage],{timeout:180000})).code,0,'Python image must be available.');
   await writeSource(root,'src/main.py','import sys\nprint(sum(map(int, sys.stdin.read().split())) * int(sys.argv[2]))\n');
