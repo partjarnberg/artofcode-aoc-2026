@@ -135,9 +135,9 @@ npx wrangler login
 npm run deploy
 ```
 
-Deploykommandot kontrollerar företagskontot före uppladdning. En commit/push deployar inte denna separata Worker automatiskt; kör kommandot när dess kod eller `wrangler.jsonc` ändras.
+Deploykommandot kontrollerar företagskontot före uppladdning. En commit/push deployar inte denna separata Worker automatiskt; kör kommandot när dess kod eller `wrangler.json` ändras.
 
-`ENABLED` i `wrangler.jsonc` styr om cron får starta jobb. Schemat `0 8 7-12 12 *` använder UTC och betyder kl. 09:00 svensk tid den 7–12 december. Koden begränsar schemat till **2026**. GitHub kan köa jobbet. En startbegäran sparas före anropet till GitHub; ett osäkert nätverksutfall startas därför inte om blint samma datum. Läs status och starta manuellt vid behov.
+`ENABLED` i `wrangler.json` styr om cron får starta jobb. Schemat `0 8 7-12 12 *` använder UTC och betyder kl. 09:00 svensk tid den 7–12 december. Koden begränsar schemat till **2026**. GitHub kan köa jobbet. En startbegäran sparas före anropet till GitHub; ett osäkert nätverksutfall startas därför inte om blint samma datum. Läs status och starta manuellt vid behov.
 
 ## Budget och omförsök
 

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const config = readFileSync(
-  new URL("../wrangler.jsonc", import.meta.url),
+  new URL("../wrangler.json", import.meta.url),
   "utf8",
 );
 const account = "237e39842efc17a2dd3d9966c1e28747";
