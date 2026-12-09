@@ -306,7 +306,7 @@ För testmiljön kan en repository variable `ADVENT_API_URL` peka på test-API:t
 
 Lägg egna tester i `tests/`, och dokumentera körning och huvudidé i README. Skriv en Dockerfile så att andra kan prova lösningen. De är en del av vår övning i att dela körbar, begriplig kod, men dagens statiska analys kräver eller kör inte Docker eller testerna. En modellrapport är valfri och behövs endast för att dina AI-modeller ska kunna räknas.
 
-Analysen läser högst 40 textfiler, 100 kB per fil och 1 MB totalt. Koden ska vara UTF-8. Beroenden, byggartefakter, README, rapporter och kända binärfiler räknas inte. Inputfiler, privata kataloger, hemligheter, loggar och symlänkar ska inte finnas i analysområdet; upptäckta sådana filer stoppar analysen. En tom eller felaktig analys blir inte ett resultat med noll kodrader.
+Analysen läser högst 80 textfiler, 100 kB per fil och 1 MB totalt. Koden ska vara UTF-8. Beroenden, byggartefakter, README, rapporter och kända binärfiler räknas inte. Inputfiler, privata kataloger, hemligheter, loggar och symlänkar ska inte finnas i analysområdet; upptäckta sådana filer stoppar analysen. En tom eller felaktig analys blir inte ett resultat med noll kodrader.
 
 ### Bara om du behöver en annan struktur
 

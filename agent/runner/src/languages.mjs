@@ -157,7 +157,7 @@ export const languages = {
     runCommand: (part) => [
       "sh",
       "-ec",
-      `zig build-exe -fsingle-threaded -Mroot=src/main.zig -OReleaseFast -femit-bin=/build/solution ${zigCacheFlags} && exec /build/solution --part "$1"`,
+      `zig build-exe -fsingle-threaded -OReleaseFast -Mroot=src/main.zig -femit-bin=/build/solution ${zigCacheFlags} && exec /build/solution --part "$1"`,
       "run-solution",
       String(part),
     ],
@@ -165,7 +165,7 @@ export const languages = {
         /^All [1-9]\d* tests passed\.$/m.test(output) && !/skipped|failed|leaked/i.test(output),
     dockerBuild: [
       `RUN zig test -fsingle-threaded ${zigTestArgs} ${zigCacheFlags} && rm -rf /build/zig-*`,
-      `RUN zig build-exe -fsingle-threaded -Mroot=src/main.zig -OReleaseFast -femit-bin=/app/solution ${zigCacheFlags} && rm -rf /build/zig-*`,
+      `RUN zig build-exe -fsingle-threaded -OReleaseFast -Mroot=src/main.zig -femit-bin=/app/solution ${zigCacheFlags} && rm -rf /build/zig-*`,
     ],
     entrypoint: ["/app/solution"],
   },
