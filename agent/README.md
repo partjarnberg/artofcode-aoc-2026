@@ -233,7 +233,7 @@ Filerna kontrolleras före publicering. Om publiceringen misslyckas sparar Actio
 
 Efter publiceringen ber GitHub Actions agent-Workern att skapa ett inlägg i [Agentspåret](https://github.com/artofcode-se/advent-starter/discussions/categories/agentsp%C3%A5ret), med **partjarnberg** som avsändare. Inlägget anger dag och språk samt länkar till den publicerade kodversionen. Båda delarna måste vara godkända av AoC och koden pushad. Ingen uppgiftstext, indata eller svar ingår i inlägget.
 
-`worker/src/discussions.mjs` skapar texten och anropar GitHubs Discussions-API. Forumrapporteringen börjar på dag 9, enligt `discussions.firstDay` i `config.json`. Durable Object sparar trådens URL separat från budgeten. En förbättrad lösning eller omkörning ger ingen ny tråd för samma dag.
+`worker/src/discussions.mjs` skapar texten och anropar GitHubs Discussions-API. Forumrapporteringen börjar på dag 7, enligt `discussions.firstDay` i `config.json`. Durable Object sparar trådens URL separat från budgeten. En förbättrad lösning eller omkörning ger ingen ny tråd för samma dag.
 
 Om rapporteringen misslyckas: välj **Actions → Lös dag 07–12 med Claude → Run workflow**, markera enbart **notify**. Det återförsöker forumrapporteringen utan Claude-anrop eller nya AoC-inlämningar. Lösningen och dess godkännanden finns kvar även om forumet är otillgängligt.
 

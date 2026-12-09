@@ -221,7 +221,7 @@ test("agent reports require both approvals, a published commit, enablement and t
   }
   await f.storage.put("day:9", { approved: [1, 2], published: "a".repeat(40) });
   assert.equal((await announceSolution(f.storage, { ...f.env, DISCUSSIONS_ENABLED: "false" }, 9, f.client)).status, "disabled");
-  assert.equal((await announceSolution(f.storage, f.env, 8, f.client)).status, "before_start");
+  assert.equal((await announceSolution(f.storage, f.env, 6, f.client)).status, "before_start");
   assert.equal(f.creations(), 0);
   assert.match(solutionAnnouncement(10, "b".repeat(40)).title, /Erlang/);
   assert.match(solutionAnnouncement(11, "b".repeat(40)).title, /Python/);

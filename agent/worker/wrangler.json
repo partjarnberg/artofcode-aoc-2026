@@ -7,7 +7,7 @@
   "workers_dev": true,
   "vars": {
     "ENABLED": "true",
-    "DISCUSSIONS_ENABLED": "false"
+    "DISCUSSIONS_ENABLED": "true"
   },
   "triggers": {
     "crons": [
