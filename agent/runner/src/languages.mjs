@@ -7,11 +7,25 @@ const javaOptions = [
   "-Xmx256m",
 ];
 const compileJava =
-  "mkdir -p /tmp/classes && javac -J-XX:ActiveProcessorCount=1 -J-Xmx256m -d /tmp/classes src/*.java tests/*.java";
+    "mkdir -p /tmp/classes && javac -J-XX:ActiveProcessorCount=1 -J-Xmx256m -d /tmp/classes src/*.java tests/*.java";
+
 const compileErlang =
-  "mkdir -p /tmp/beam && erlc -o /tmp/beam src/*.erl tests/*.erl";
+    "mkdir -p /tmp/beam && erlc -o /tmp/beam src/*.erl tests/*.erl";
 const erlangTests =
-  "case eunit:test(solution_tests, [verbose]) of ok -> halt(0); _ -> halt(1) end.";
+    "case eunit:test(solution_tests, [verbose]) of ok -> halt(0); _ -> halt(1) end.";
+
+const rustFlags = "--edition=2024 -C codegen-units=1";
+const compileRustTest = `rustc ${rustFlags} --test src/main.rs -o /tmp/test_runner`;
+const compileRustBin = `rustc ${rustFlags} -O src/main.rs -o /tmp/solution`;
+
+const zigCacheFlags =
+    "--cache-dir /tmp/zig-cache --global-cache-dir /tmp/zig-global";
+const zigTestArgs =
+    "--dep solution -Mroot=tests/solution_tests.zig -Msolution=src/main.zig --summary all";
+
+function stripFrontmatter(markdown) {
+  return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n+/, "");
+}
 
 export const languages = {
   python: {
@@ -24,8 +38,9 @@ export const languages = {
     testCommand: ["python", "-m", "unittest", "discover", "-s", "tests", "-v"],
     runCommand: (part) => ["python", "src/main.py", "--part", String(part)],
     testsPassed: (output) =>
-      /Ran [1-9]\d* tests?/.test(output) &&
-      !/skipped|expected failures/i.test(output),
+        /Ran [1-9]\d* tests?/.test(output) &&
+        !/skipped|expected failures/i.test(output) &&
+        /^OK\b/m.test(output),
     dockerBuild: ["RUN python -m unittest discover -s tests -v"],
     entrypoint: ["python", "src/main.py"],
   },
@@ -78,8 +93,8 @@ export const languages = {
       String(part),
     ],
     testsPassed: (output) =>
-      /All [1-9]\d* tests passed\.|Test passed\./.test(output) &&
-      !/skipped|cancelled/i.test(output),
+        /All [1-9]\d* tests passed\.|Test passed\./.test(output) &&
+        !/skipped|cancelled/i.test(output),
     dockerBuild: [
       "RUN mkdir beam && erlc -o beam src/*.erl tests/*.erl",
       `RUN erl -noshell -pa beam -eval '${erlangTests}'`,
@@ -98,6 +113,60 @@ export const languages = {
       "-extra",
     ],
   },
+  rust: {
+    name: "Rust",
+    image: config.runtimeImages.rust,
+    entryFile: "src/main.rs",
+    testFile: "tests/solution_tests.rs",
+    sourcePattern: /^(src|tests)\/(?:[a-z][a-z0-9_]*\/)*[a-z][a-z0-9_]*\.rs$/,
+    environment: ["RUST_BACKTRACE=1", "RAYON_NUM_THREADS=1"],
+    testCommand: [
+      "sh",
+      "-ec",
+      `${compileRustTest} && /tmp/test_runner --test-threads=1`,
+    ],
+    runCommand: (part) => [
+      "sh",
+      "-ec",
+      `${compileRustBin} && exec /tmp/solution --part "$1"`,
+      "run-solution",
+      String(part),
+    ],
+    testsPassed: (output) =>
+        /test result: ok\. [1-9]\d* passed; 0 failed; 0 ignored;/.test(output),
+    dockerBuild: [
+      `RUN ${compileRustTest} && /tmp/test_runner --test-threads=1 && rm -f /tmp/test_runner`,
+      `RUN rustc ${rustFlags} -O src/main.rs -o /app/solution`,
+    ],
+    entrypoint: ["/app/solution"],
+  },
+  zig: {
+    name: "Zig",
+    image: config.runtimeImages.zig,
+    entryFile: "src/main.zig",
+    testFile: "tests/solution_tests.zig",
+    sourcePattern: /^(src|tests)\/(?:[a-z][a-z0-9_]*\/)*[a-z][a-z0-9_]*\.zig$/,
+    environment: ["ZIG_LOCAL_CACHE_DIR=/tmp/zig-cache", "ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global"],
+    testCommand: [
+      "sh",
+      "-ec",
+      `zig test -fsingle-threaded ${zigTestArgs} ${zigCacheFlags}`,
+    ],
+    runCommand: (part) => [
+      "sh",
+      "-ec",
+      `zig build-exe -fsingle-threaded -Mroot=src/main.zig -OReleaseFast -femit-bin=/tmp/solution ${zigCacheFlags} && exec /tmp/solution --part "$1"`,
+      "run-solution",
+      String(part),
+    ],
+    testsPassed: (output) =>
+        /\b[1-9]\d* passed; 0 skipped; 0 failed\b/.test(output),
+    dockerBuild: [
+      `RUN zig test -fsingle-threaded ${zigTestArgs} ${zigCacheFlags} && rm -rf /tmp/zig-*`,
+      `RUN zig build-exe -fsingle-threaded -Mroot=src/main.zig -OReleaseFast -femit-bin=/app/solution ${zigCacheFlags} && rm -rf /tmp/zig-*`,
+    ],
+    entrypoint: ["/app/solution"],
+  },
 };
 
 export function languageForDay(day) {
@@ -110,14 +179,14 @@ export function languageForDay(day) {
 
 export async function loadInstructions(language) {
   const sharedInstructions = await readFile(
-    new URL("../instructions/solve.md", import.meta.url),
-    "utf8",
+      new URL("../instructions/solve.md", import.meta.url),
+      "utf8",
   );
   const skill = await readFile(
-    new URL(`../skills/${language.id}/SKILL.md`, import.meta.url),
-    "utf8",
+      new URL(`../skills/${language.id}/SKILL.md`, import.meta.url),
+      "utf8",
   );
-  return `${sharedInstructions}\n\n## Selected language: ${language.name}\n\n${skill}`;
+  return `${sharedInstructions.trim()}\n\n## Selected language: ${language.name}\n\n${stripFrontmatter(skill).trim()}\n`;
 }
 
 export function dockerfile(language, day) {

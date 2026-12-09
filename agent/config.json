@@ -17,8 +17,8 @@
     "8": "python",
     "9": "java",
     "10": "erlang",
-    "11": "python",
-    "12": "java"
+    "11": "rust",
+    "12": "zig"
   },
   "runtimeImages": {
     "python": "python:3.15.2-slim-bookworm",
