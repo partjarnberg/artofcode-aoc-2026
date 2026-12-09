@@ -1,4 +1,5 @@
 FROM ghcr.io/graalvm/jdk-community:25
+USER root
 WORKDIR /app
 COPY days/09/agent/src/ ./src/
 COPY days/09/agent/tests/ ./tests/

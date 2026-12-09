@@ -10,9 +10,9 @@
     {
       "provider": "anthropic",
       "model_id": "claude-sonnet-5-5",
-      "requests": 10,
-      "input_tokens": 247680,
-      "output_tokens": 11136
+      "requests": 17,
+      "input_tokens": 406306,
+      "output_tokens": 18721
     }
   ]
 }
