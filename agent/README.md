@@ -229,6 +229,25 @@ Om bara del 1 blir godkänd kan den publiceras med `solution.json` som anger `pa
 
 Filerna kontrolleras före publicering. Om publiceringen misslyckas sparar Actions enbart den verifierade publika koden som artifact i sju dagar.
 
+## Rapportera i Agentspåret
+
+Efter publiceringen ber GitHub Actions agent-Workern att skapa ett inlägg i [Agentspåret](https://github.com/artofcode-se/advent-starter/discussions/categories/agentsp%C3%A5ret), med **partjarnberg** som avsändare. Inlägget anger dag och språk samt länkar till den publicerade kodversionen. Båda delarna måste vara godkända av AoC och koden pushad. Ingen uppgiftstext, indata eller svar ingår i inlägget.
+
+`worker/src/discussions.mjs` skapar texten och anropar GitHubs Discussions-API. Forumrapporteringen börjar på dag 9, enligt `discussions.firstDay` i `config.json`. Durable Object sparar trådens URL separat från budgeten. En förbättrad lösning eller omkörning ger ingen ny tråd för samma dag.
+
+Om rapporteringen misslyckas: välj **Actions → Lös dag 07–12 med Claude → Run workflow**, markera enbart **notify**. Det återförsöker forumrapporteringen utan Claude-anrop eller nya AoC-inlämningar. Lösningen och dess godkännanden finns kvar även om forumet är otillgängligt.
+
+Vid ett avbrutet anrop som kan ha skapat tråden letar nästa försök upp den via en dold markör och rätt avsändare. Om det fortfarande är oklart skapas ingen ytterligare tråd. Felkoden `discussion_creation_uncertain` kräver kontroll i forumet innan statusen för `discussion:2026:N` får återställas till `pending` i Durable Object. Behåll eventuell befintlig tråd; ändra inte `day:N` eller budgeten.
+
+### Aktivera rapporteringen
+
+1. Skapa själv en fine-grained GitHub-token som **partjarnberg**. Välj resource owner **artofcode-se**, enbart **advent-starter**, och repository permission **Discussions: Read and write**. Godkänn organisationens eventuella tokenförfrågan.
+2. Spara token som **Secret** `GITHUB_DISCUSSIONS_TOKEN` på Workern **partjarnberg-aoc-2026-agent** i ART of Codes Cloudflare-konto. Värdet ska aldrig in i Git eller Actions-loggar.
+3. Sätt `DISCUSSIONS_ENABLED` till `"true"` i `worker/wrangler.json`, kör kontrollerna och `npm --prefix agent run deploy` från repots rot.
+4. Kör **notify** enligt ovan. Länken till skapad tråd visas i Actions-loggen.
+
+Julstök-botens allmänna pusselmeddelanden konfigureras separat i tjänsterepot `artofcode-se/artofcode-advent`.
+
 ## Nycklar i ett publikt repo
 
 Konfigurationen ligger i repot. API-nycklar och AoC-session sparas som secrets hos GitHub respektive Cloudflare enligt tabellen.
@@ -239,6 +258,8 @@ Konfigurationen ligger i repot. API-nycklar och AoC-session sparas som secrets h
 | `AOC_SESSION` | Samma GitHub **Secrets** | Värdet i din egen `session`-cookie från adventofcode.com. Enbart värdet, inte `session=`. Kontrollera att du är inloggad som AoC-ID 1487429. |
 | `AGENT_WORKER_URL` | Samma GitHub-sida → **Variables** | `https://partjarnberg-aoc-2026-agent.artofcode-advent.workers.dev` (utan avslutande snedstreck). Ingen hemlighet. |
 | `GITHUB_DISPATCH_TOKEN` | Cloudflare → den separata Workern → Settings → Variables and Secrets → **Secret** | Fine-grained GitHub-token med åtkomst till enbart `partjarnberg/artofcode-aoc-2026` och **Actions: Read and write**. Används av cron för att starta workflowet. Ingen Contents-skrivrätt behövs för denna nyckel. |
+
+`GITHUB_DISCUSSIONS_TOKEN` ligger enbart i agent-Workern enligt instruktionen ovan. Det inbyggda Actions-tokenet kan inte skriva i ett annat repo.
 
 `GITHUB_TOKEN` skapas automatiskt för Actions-jobbet och behöver inte läggas in manuellt. Det används bara i publiceringssteget. Workern identifierar runnern med OIDC, så ingen extra gemensam API-nyckel behövs för budget/status.
 
@@ -273,7 +294,7 @@ Kontrollen provar **alla tre språk** med syntetisk testdata: isolering, tester,
 
 Öppna **Actions → Lös dag 07–12 med Claude → Run workflow**, välj `main`:
 
-- Lämna både `live` och `status` avmarkerade för kod- och Dockerkontroller utan externa kontokontroller.
+- Lämna `live`, `status` och `notify` avmarkerade för kod- och Dockerkontroller utan externa kontokontroller.
 - Markera bara `status` för att även läsa sparad budget/status och kontrollera modellåtkomst. Inga betalda svar genereras.
 - Markera `live` för att lösa återstående släppta dagar och publicera koden. `live` har företräde framför `status`.
 

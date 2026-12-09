@@ -10,6 +10,10 @@ on:
         description: "Visa budget och godkända delar utan att köra Claude (lämna live avmarkerad)"
         type: boolean
         default: false
+      notify:
+        description: "Publicera enbart saknade forumrapporter (ingen Claude-körning)"
+        type: boolean
+        default: false
 permissions:
   contents: write
   actions: write
@@ -61,6 +65,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
         run: npm --prefix agent run publish
+      - name: Rapportera färdiga lösningar i Agentspåret
+        if: always() && (inputs.live || inputs.notify)
+        env:
+          AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
+        run: npm --prefix agent run notify
       - name: Visa budget efter körningen
         if: always() && inputs.live
         env:

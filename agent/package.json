@@ -21,6 +21,7 @@
     "test:docker": "npm run test:docker --workspace @julstok/runner",
     "build:worker": "npm run build --workspace @julstok/worker",
     "check:worker": "npm run build:worker && npm run test:runtime --workspace @julstok/worker",
-    "deploy": "npm run deploy --workspace @julstok/worker"
+    "deploy": "npm run deploy --workspace @julstok/worker",
+    "notify": "npm run notify --workspace @julstok/runner"
   }
 }

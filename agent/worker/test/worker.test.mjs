@@ -8,10 +8,15 @@ import { dispatchWorkflow } from "@julstok/shared/github";
 
 function memoryStorage() {
   const values = new Map();
+  let pending = Promise.resolve();
   const storage = {
     get: async (key) => structuredClone(values.get(key)),
     put: async (key, value) => values.set(key, structuredClone(value)),
-    transaction: async (handler) => handler(storage),
+    transaction: async (handler) => {
+      const next = pending.then(() => handler(storage));
+      pending = next.catch(() => {});
+      return next;
+    },
   };
   return storage;
 }
@@ -185,4 +190,71 @@ test("claims reject forks, other workflows, changed repository IDs and non-main 
     "run_id",
   ])
     assert.throws(() => checkClaims({ ...c, [key]: "wrong" }));
+});
+
+import { announceSolution, solutionAnnouncement } from "../src/discussions.mjs";
+
+function discussionFixture() {
+  const storage = memoryStorage();
+  const env = { DISCUSSIONS_ENABLED: "true", GITHUB_DISCUSSIONS_TOKEN: "synthetic" };
+  const url = "https://github.com/artofcode-se/advent-starter/discussions/42";
+  let creations = 0;
+  const client = {
+    viewer: async () => "partjarnberg",
+    destination: async slug => { assert.equal(slug, "agentspåret"); return {}; },
+    find: async () => null,
+    create: async (_, post) => {
+      creations++;
+      assert.match(post.title, /Java/);
+      assert.match(post.body, new RegExp(`/tree/${"a".repeat(40)}/days/09/agent`));
+      return { url };
+    },
+  };
+  return { storage, env, client, url, creations: () => creations };
+}
+
+test("agent reports require both approvals, a published commit, enablement and the configured first day", async () => {
+  const f = discussionFixture();
+  for (const state of [undefined, { approved: [1, 2] }, { approved: [1], published: "a".repeat(40) }]) {
+    await f.storage.put("day:9", state);
+    assert.equal((await announceSolution(f.storage, f.env, 9, f.client)).status, "not_published");
+  }
+  await f.storage.put("day:9", { approved: [1, 2], published: "a".repeat(40) });
+  assert.equal((await announceSolution(f.storage, { ...f.env, DISCUSSIONS_ENABLED: "false" }, 9, f.client)).status, "disabled");
+  assert.equal((await announceSolution(f.storage, f.env, 8, f.client)).status, "before_start");
+  assert.equal(f.creations(), 0);
+  assert.match(solutionAnnouncement(10, "b".repeat(40)).title, /Erlang/);
+  assert.match(solutionAnnouncement(11, "b".repeat(40)).title, /Python/);
+});
+
+test("agent forum retries and concurrent calls create one post without changing solution state", async () => {
+  const f = discussionFixture();
+  const saved = { approved: [1, 2], published: "a".repeat(40), spent: 1234 };
+  await f.storage.put("day:9", saved);
+  await Promise.all([announceSolution(f.storage, f.env, 9, f.client), announceSolution(f.storage, f.env, 9, f.client)]);
+  await announceSolution(f.storage, f.env, 9, f.client);
+  assert.equal(f.creations(), 1);
+  assert.deepEqual(await f.storage.get("day:9"), saved);
+  assert.equal((await f.storage.get("discussion:2026:9")).url, f.url);
+});
+
+test("agent rejects a token belonging to another author before posting", async () => {
+  const f = discussionFixture();
+  await f.storage.put("day:9", { approved: [1, 2], published: "a".repeat(40) });
+  f.client.viewer = async () => "someone-else";
+  await assert.rejects(announceSolution(f.storage, f.env, 9, f.client), /discussion_wrong_author/);
+  assert.equal(f.creations(), 0);
+});
+
+test("agent reconciles uncertain publication instead of creating duplicates", async () => {
+  const f = discussionFixture();
+  await f.storage.put("day:9", { approved: [1, 2], published: "a".repeat(40) });
+  let calls = 0;
+  f.client.create = async () => { calls++; throw new Error("lost response"); };
+  await assert.rejects(announceSolution(f.storage, f.env, 9, f.client), /lost response/);
+  await assert.rejects(announceSolution(f.storage, f.env, 9, f.client), /discussion_creation_uncertain/);
+  assert.equal(calls, 1);
+  f.client.find = async () => ({ url: f.url });
+  assert.equal((await announceSolution(f.storage, f.env, 9, f.client)).url, f.url);
+  assert.equal(calls, 1);
 });

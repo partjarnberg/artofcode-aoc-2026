@@ -1,7 +1,7 @@
 import { readFile, cp, access, readdir, lstat, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { config, validDay } from "@julstok/shared/rules";
+import { config, validDay, availableDays } from "@julstok/shared/rules";
 import { execute } from "./process.mjs";
 import { languageForDay } from "./languages.mjs";
 import { dispatchWorkflow } from "@julstok/shared/github";
@@ -170,4 +170,14 @@ async function markPublished(plan, commit) {
   }
 }
 
-await main();
+async function notifyPublishedSolutions() {
+  const state = stateClient(process.env.AGENT_WORKER_URL);
+  for (const day of availableDays()) {
+    if (day < config.discussions.firstDay) continue;
+    const result = await state(day, "announce");
+    console.log(`Discussion day ${day}: ${result.status}${result.url ? ` ${result.url}` : ""}`);
+  }
+}
+
+if (process.argv.includes("--notify")) await notifyPublishedSolutions();
+else await main();

@@ -42,7 +42,7 @@ export function stateClient(origin, env = process.env) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ day, op, ...details }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(op === "announce" ? 90_000 : 20_000),
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || "state_unavailable");

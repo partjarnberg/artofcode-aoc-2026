@@ -1,6 +1,8 @@
 import { validDay, transition } from "@julstok/shared/rules";
 import { dispatchWorkflow } from "@julstok/shared/github";
 
+import { announceSolution } from "./discussions.mjs";
+
 const DISPATCH_RETRY_MS = 15 * 60 * 1000;
 
 export class AgentState {
@@ -60,6 +62,9 @@ export class AgentState {
   async updateDay(operation, run) {
     try {
       validDay(operation.day);
+      if (operation.op === "announce") {
+        return Response.json(await announceSolution(this.storage, this.env, operation.day));
+      }
       const state = await this.storage.transaction(async (transaction) => {
         const key = `day:${operation.day}`;
         const saved = await transaction.get(key);
