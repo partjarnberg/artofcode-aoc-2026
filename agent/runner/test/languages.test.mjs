@@ -17,8 +17,8 @@ test("every day selects a supported language and loads only its skill", async ()
     8: "python",
     9: "java",
     10: "erlang",
-    11: "python",
-    12: "java",
+    11: "rust",
+    12: "zig",
   };
   for (const [day, id] of Object.entries(expected)) {
     const language = languageForDay(Number(day));
