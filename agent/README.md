@@ -1,13 +1,13 @@
 # Agenten för dag 07–12
 
-En Cloudflare Worker startar ett GitHub Actions-jobb kl. **09:00 svensk tid** den 7–12 december 2026. Jobbet kör Claude Agent SDK, som löser släppta uppgifter, testar, lämnar svar till AoC och publicerar godkänd kod. Nästa släppta dag körs direkt; färdigpublicerade dagar hoppas över.
+En Cloudflare Worker startar ett GitHub Actions-jobb kl. **08:00 svensk tid** den 7–12 december 2026. Jobbet kör Claude Agent SDK, som löser släppta uppgifter, testar, lämnar svar till AoC och publicerar godkänd kod. Nästa släppta dag körs direkt; färdigpublicerade dagar hoppas över.
 
 ## Flödet
 
 ```mermaid
 flowchart TD
     subgraph CF["Cloudflare"]
-        W["Worker · cron kl. 09:00"]
+        W["Worker · cron kl. 08:00"]
         S[("Durable Object<br/>Budget, försök och status")]
         W --> S
     end
@@ -138,14 +138,23 @@ En push av språkvalet eller skill-filerna räcker för nästa Actions-körning;
 
 ## Från verktygsanrop till AoC-svar
 
-Claude väljer verktyg och argument. SDK:n anropar verktygets funktion på Actions-runnern och skickar resultatet tillbaka till modellen, som kan fortsätta eller rätta sin lösning. Följande diagram visar ett exempel för del 1:
+Cloudflare startar Actions-jobbet och sparar budget, inlämningsförsök och status i ett Durable Object. Runnern identifierar sig mot Workern med GitHub OIDC. Claude väljer verktyg och argument; SDK:n kör verktyget på runnern och ger modellen resultatet. Diagrammet följer starten, arbetet med del 1 och publiceringen när båda delarna är klara:
 
 ```mermaid
 sequenceDiagram
+    participant F as Cloudflare Worker + lagring
+    participant R as GitHub Actions / runner
     participant C as Claude
-    participant R as Runner i Actions
-    participant A as Advent of Code
     participant D as Docker
+    participant A as Advent of Code
+
+    F->>F: Cron kl. 08:00 svensk tid, lås dagens start
+    F->>R: Starta workflow via GitHub API
+    R->>F: POST /state med OIDC: status och dagslås
+    F-->>R: Sparad budget och tidigare resultat
+    R->>R: Läs solve.md och dagens språk-skill
+    Note over F,R: Budget reserveras före varje modellanrop.<br/>Förbrukningen sparas efter svaret.
+    R->>C: Uppdrag, instruktioner och MCP-verktyg
 
     C->>R: read_puzzle(part: 1)
     R->>A: GET dagens uppgift
@@ -171,14 +180,27 @@ sequenceDiagram
         A-->>R: Indata
         R->>D: Verifiera och kör koden med privat indata via stdin
         D-->>R: Beräknat svar
+        R->>F: Registrera inlämningsförsök
+        F-->>R: Försöket tillåts
         R->>A: POST formulär med level och answer
         A-->>R: HTML med inlämningsresultat
+        opt AoC godkänner svaret
+            R->>F: Spara godkänd del
+            F-->>R: Status sparad
+        end
         R-->>C: Godkänt, fel eller väntetid
     else Testerna misslyckas
         R-->>C: Testfel att rätta
     end
 
     Note over C,R: Efter godkänd del 1 kan Claude läsa och lösa del 2
+    opt Båda delarna är godkända
+        R->>R: Verifiera och förbered kod för publicering
+        Note over R: Nästa släppta dag körs före publiceringen.
+        R->>R: Pusha verifierad kod och starta analys
+        R->>F: Spara publicerad commit
+        F-->>R: Dagen markerad som färdig
+    end
 ```
 
 `write_file` sparar källkod och tester i dagens arbetsmapp under `.private/agent/`. [`testSolution()`](runner/src/container.mjs) returnerar `stdout`, `stderr`, exitkod och `passed` från Docker. Claude får återkopplingen genom verktygsresultatet och kan skriva om filerna innan nästa test.
@@ -267,7 +289,7 @@ npm run deploy
 
 Deploykommandot kontrollerar företagskontot före uppladdning. En commit/push deployar inte denna separata Worker automatiskt; kör kommandot när dess kod eller `worker/wrangler.json` ändras.
 
-`ENABLED` i `worker/wrangler.json` styr om cron får starta jobb. Schemat `0 8 7-12 12 *` använder UTC och betyder kl. 09:00 svensk tid den 7–12 december. Koden begränsar schemat till **2026**. GitHub kan köa jobbet. En startbegäran låser datumet i 15 minuter. När GitHub bekräftar mottagandet markeras datumet som skickat. Ett avbrutet eller nekat anrop kan därför provas igen efter 15 minuter om en ny schematrigger kommer; låset kan inte fastna permanent. Det ordinarie schemat gör ett försök per dag och lägger inte självt till extra omförsök. Vid behov kan du starta workflowet manuellt. GitHub köar körningar, färdigpublicerade dagar hoppas över och samma sparade budget gäller även vid omkörning.
+`ENABLED` i `worker/wrangler.json` styr om cron får starta jobb. Schemat `0 7 7-12 12 *` använder UTC och betyder kl. 08:00 svensk tid den 7–12 december. Koden begränsar schemat till **2026**. GitHub kan köa jobbet. En startbegäran låser datumet i 15 minuter. När GitHub bekräftar mottagandet markeras datumet som skickat. Ett avbrutet eller nekat anrop kan därför provas igen efter 15 minuter om en ny schematrigger kommer; låset kan inte fastna permanent. Det ordinarie schemat gör ett försök per dag och lägger inte självt till extra omförsök. Vid behov kan du starta workflowet manuellt. GitHub köar körningar, färdigpublicerade dagar hoppas över och samma sparade budget gäller även vid omkörning.
 
 ## Budget och omförsök
 

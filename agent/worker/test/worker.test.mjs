@@ -35,16 +35,16 @@ test("Worker only dispatches once the schedule is enabled and within its year", 
     },
   };
   await worker.scheduled(
-    { scheduledTime: Date.parse("2026-12-09T08:00:00Z") },
+    { scheduledTime: Date.parse("2026-12-09T07:00:00Z") },
     { ...env, ENABLED: "false" },
   );
   await worker.scheduled(
-    { scheduledTime: Date.parse("2027-12-09T08:00:00Z") },
+    { scheduledTime: Date.parse("2027-12-09T07:00:00Z") },
     env,
   );
   assert.equal(calls.length, 0);
   await worker.scheduled(
-    { scheduledTime: Date.parse("2026-12-09T08:00:00Z") },
+    { scheduledTime: Date.parse("2026-12-09T07:00:00Z") },
     env,
   );
   assert.deepEqual(calls, [{ date: "2026-12-09" }]);
@@ -62,7 +62,7 @@ test("Worker only dispatches once the schedule is enabled and within its year", 
 test("unfinished dispatch blocks concurrent retries but expires after 15 minutes", async () => {
   const storage = memoryStorage();
   const key = "dispatch:2026-12-09";
-  const now = Date.parse("2026-12-09T08:00:00Z");
+  const now = Date.parse("2026-12-09T07:00:00Z");
   const first = new AgentState({ storage }, {});
   assert.equal(await first.claimDispatch(key, now), true);
   const restarted = new AgentState({ storage }, {});
@@ -162,7 +162,7 @@ test("deploy configuration is valid JSON and keeps the company account and persi
   assert.deepEqual(config.durable_objects.bindings, [
     { name: "STATE", class_name: "AgentState" },
   ]);
-  assert.deepEqual(config.triggers.crons, ["0 8 7-12 12 *"]);
+  assert.deepEqual(config.triggers.crons, ["0 7 7-12 12 *"]);
 });
 
 test("claims reject forks, other workflows, changed repository IDs and non-main branches", () => {
