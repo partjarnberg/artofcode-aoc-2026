@@ -8,6 +8,7 @@ import {
   reservedCost,
   requireAvailableBudget,
 } from "@julstok/shared/rules";
+import { selectRunDays } from "./run-selection.mjs";
 import { stateClient } from "./state-client.mjs";
 import { Aoc } from "./aoc.mjs";
 import { startModelProxy } from "./model-proxy.mjs";
@@ -78,7 +79,11 @@ async function printStatus(days) {
 async function solveReleasedDays(days) {
   const manifest = await checkLiveConfiguration();
   const state = stateClient(process.env.AGENT_WORKER_URL);
-  const pending = await unpublishedDays(days, state);
+  const { days: pending, improve } = await selectRunDays(
+    days,
+    state,
+    process.env.IMPROVE_DAY,
+  );
   if (!pending.length) {
     console.log(
       "All released puzzles are already published. No model or AoC calls needed.",
@@ -96,7 +101,7 @@ async function solveReleasedDays(days) {
   const readme = await readFile(path.join(repositoryRoot, "README.md"), "utf8");
   const plan = [];
   for (const day of pending) {
-    const completed = await solveDay({ day, state, readme, plan });
+    const completed = await solveDay({ day, state, readme, plan, improve });
     if (!completed) break;
   }
 }
@@ -119,17 +124,7 @@ async function checkLiveConfiguration() {
   return manifest;
 }
 
-async function unpublishedDays(days, state) {
-  const pending = [];
-  for (const day of days) {
-    if ((await state(day, "status")).published)
-      console.log(`Day ${day}: already completed and published.`);
-    else pending.push(day);
-  }
-  return pending;
-}
-
-async function solveDay({ day, state, readme, plan }) {
+async function solveDay({ day, state, readme, plan, improve }) {
   const language = languageForDay(day);
   const number = String(day).padStart(2, "0");
   const workspace = path.join(privateRoot, `work-${number}`);
@@ -144,8 +139,14 @@ async function solveDay({ day, state, readme, plan }) {
     await pullImage(language);
     await restorePublishedCode(number, workspace);
     const instructions = await loadInstructions(language);
-    await aoc.getPage();
+    const page = await aoc.getPage();
     await aoc.input();
+    if (improve) {
+      await access(path.join(workspace, language.entryFile));
+      if (page.answers.length !== 2)
+        throw new Error("improvement_requires_accepted_answers");
+      console.log(`Day ${day}: improving the published solution within its existing budget.`);
+    }
     proxy = await startModelProxy({
       day,
       state,
@@ -156,6 +157,7 @@ async function solveDay({ day, state, readme, plan }) {
       `Day ${day}: started with ${language.name} and agent/runner/skills/${language.id}/SKILL.md.`,
     );
     await runSolver({
+      improve,
       day,
       language,
       workspace,
@@ -175,15 +177,17 @@ async function solveDay({ day, state, readme, plan }) {
       failure = error;
     }
     try {
-      await stageApprovedSolution({
-        day,
-        language,
-        workspace,
-        staged,
-        aoc,
-        state,
-        plan,
-      });
+      if (!improve || !failure) {
+        await stageApprovedSolution({
+          day,
+          language,
+          workspace,
+          staged,
+          aoc,
+          state,
+          plan,
+        });
+      }
     } catch (error) {
       failure ||= error;
     } finally {

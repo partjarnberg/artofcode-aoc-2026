@@ -41,6 +41,7 @@ test(
         assert.equal(body.model, config.model);
         assert.ok(JSON.stringify(body.system).includes("## Selected language: Java"));
         assert.ok(JSON.stringify(body.messages[0]).includes("in Java"));
+        assert.ok(JSON.stringify(body.messages[0]).includes("Improve the existing accepted solution"));
         assert.ok(body.max_tokens <= config.maxOutputTokens);
         assert.equal(body.tools.length, 8);
         assert.ok(
@@ -117,6 +118,7 @@ test(
     });
     try {
       await runSolver({
+        improve: true,
         workspace,
         home: path.join(root, "home"),
         instructions,

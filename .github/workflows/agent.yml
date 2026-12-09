@@ -6,6 +6,11 @@ on:
         description: "Kör Claude, lämna svar på AoC och pusha kod (högst 5 USD per pussel)"
         type: boolean
         default: false
+      improve_day:
+        description: "Förbättra en publicerad dag (kräver live; samma sparade budget)"
+        type: choice
+        default: "none"
+        options: ["none", "7", "8", "9", "10", "11", "12"]
       status:
         description: "Visa budget och godkända delar utan att köra Claude (lämna live avmarkerad)"
         type: boolean
@@ -52,9 +57,10 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: npm --prefix agent run check:provider
-      - name: Lös publicerade dagar i ordning
+      - name: Lös återstående dagar eller förbättra vald dag
         if: inputs.live
         env:
+          IMPROVE_DAY: ${{ inputs.improve_day }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           AOC_SESSION: ${{ secrets.AOC_SESSION }}
           AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}

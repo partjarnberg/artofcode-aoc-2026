@@ -277,7 +277,7 @@ Repoägare och personer med skrivrätt kan ändra ett workflow som använder sec
 
 ## Kontrollera och starta
 
-En push till `main` som ändrar `agent/` startar [Kontrollera agenten](../.github/workflows/agent-checks.yml). Det workflowet har enbart läsrätt till repot, använder inga API-nycklar och kör tester, Worker-bygge, en lokal startkontroll i Cloudflares körmiljö samt Dockerkontroller för alla tre språk. Det löser inga pussel och deployar ingenting.
+En push till `main` som ändrar `agent/` startar [Kontrollera agenten](../.github/workflows/agent-checks.yml). Det workflowet har enbart läsrätt till repot, använder inga API-nycklar och kör tester, Worker-bygge, en lokal startkontroll i Cloudflares körmiljö samt Dockerkontroller för alla fem språk. Det löser inga pussel och deployar ingenting.
 
 Från repots rot, med Node.js 24 eller senare:
 
@@ -302,7 +302,8 @@ Kontrollen provar **alla tre språk** med syntetisk testdata: isolering, tester,
 
 - Lämna `live`, `status` och `notify` avmarkerade för kod- och Dockerkontroller utan externa kontokontroller.
 - Markera bara `status` för att även läsa sparad budget/status och kontrollera modellåtkomst. Inga betalda svar genereras.
-- Markera `live` för att lösa återstående släppta dagar och publicera koden. `live` har företräde framför `status`.
+- Markera `live` och låt `improve_day` stå på `none` för att lösa återstående släppta dagar och publicera koden. `live` har företräde framför `status`.
+- För att förbättra en färdig lösning: markera `live` och välj dagen i `improve_day`. Då körs **bara den dagen**, med den publicerade koden, aktuella instruktioner och dagens återstående budget. Båda delarna måste redan vara godkända och publicerade. Agenten verifierar svaren mot AoC:s tidigare godkännanden utan nya svarsinlämningar. Koden publiceras först när agenten har avslutat arbetet, testerna är gröna och båda svaren stämmer. Ett avbrutet förbättringsförsök ersätter inte den publicerade lösningen. Ingen ny forumtråd skapas.
 
 ## Deploya Workern
 

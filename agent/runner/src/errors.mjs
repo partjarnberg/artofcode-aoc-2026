@@ -1,5 +1,5 @@
 const internalCode =
-  /^(?:budget_exhausted|submission_limit|submission_cooldown|answer_already_attempted|aoc_http_\d+|anthropic_http_\d+(?:_[a-z_]+)?|agent_did_not_finish|accepted_solution_changed|private_material_in_output|secret_in_output|cost_exceeded_reservation|incomplete_model_response|model_not_allowed|model_request_too_large|unsupported_model_feature_[a-z_]+|premium_service_not_allowed|server_tools_not_allowed|invalid_output_limit|missing_usage|unexpected_cache_write|unexpected_model|invalid_usage|unknown_reservation|lease_required)$/;
+  /^(?:budget_exhausted|submission_limit|submission_cooldown|answer_already_attempted|aoc_http_\d+|anthropic_http_\d+(?:_[a-z_]+)?|agent_did_not_finish|accepted_solution_changed|improvement_requires_accepted_answers|private_material_in_output|secret_in_output|cost_exceeded_reservation|incomplete_model_response|model_not_allowed|model_request_too_large|unsupported_model_feature_[a-z_]+|premium_service_not_allowed|server_tools_not_allowed|invalid_output_limit|missing_usage|unexpected_cache_write|unexpected_model|invalid_usage|unknown_reservation|lease_required)$/;
 
 export function publicErrorCode(error) {
   return internalCode.test(error?.message || "")
