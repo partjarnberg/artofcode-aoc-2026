@@ -24,3 +24,8 @@ out/
 **/node_modules/
 dist/
 **/dist/
+
+# Python environments and caches inside each day
+**/.venv/
+**/__pycache__/
+**/*.pyc

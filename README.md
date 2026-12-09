@@ -218,6 +218,56 @@ i `src/`; du behöver ingen `solution.json`. Pusha när lösningen är redo.
 [Nodes testverktyg](https://nodejs.org/api/test.html) ·
 [Nodes Dockerbilder](https://github.com/nodejs/docker-node).
 
+## Python · dag 6
+
+Dag 6 använder Python 3.15 och standardbiblioteket, utan externa paket eller Gradle.
+En lokal virtuell miljö finns i `days/06/manual/.venv/` och ignoreras av Git och Docker.
+Efter en ny kloning skapar du den från repots rot med:
+
+```sh
+python3 -m venv days/06/manual/.venv
+```
+
+1. Spara privata indata i `.private/inputs/06.txt` i repots rot.
+2. Skriv lösningen i [solution.py](days/06/manual/src/solution.py), i `solve_part1`
+   och `solve_part2`. Du får raderna som en `list[str]`; blankrader och mellanslag bevaras.
+3. Lägg egna testdata och förväntade svar i [test_solution.py](days/06/manual/tests/test_solution.py).
+   Ta bort `@unittest.skip(...)` när respektive test är redo. De två testmallarna är tills vidare överhoppade.
+
+I IntelliJ väljer du **Dag 06 – del 1**, **Dag 06 – del 2** eller **Dag 06 – tester**.
+Python-pluginen behövs. Körkonfigurationerna använder dagens `.venv/bin/python`;
+om IntelliJ frågar efter interpreter, välj den befintliga virtuella miljön på den sökvägen.
+Du behöver inte ändra projektets Java-SDK eller lägga till dag 6 i `settings.gradle`.
+
+Från **repots rot**:
+
+```sh
+days/06/manual/.venv/bin/python days/06/manual/src/main.py --part 1 --input .private/inputs/06.txt
+days/06/manual/.venv/bin/python days/06/manual/src/main.py --part 2 --input .private/inputs/06.txt
+days/06/manual/.venv/bin/python -m unittest discover -s days/06/manual/tests -v
+```
+
+[main.py](days/06/manual/src/main.py) hanterar argument, inläsning och utskrift.
+Utan `--input` läser programmet stdin. Svaret skrivs till stdout och fel till stderr.
+Lösningsmetoderna är tomma och ger `Part 1/2 is not implemented yet.` tills du har skrivit dem.
+
+### Bygg och kör dag 6 med Docker
+
+Från **repots rot**:
+
+```sh
+docker build -f days/06/manual/Dockerfile -t advent-2026-day06 .
+docker run --rm -i advent-2026-day06 --part 1 < .private/inputs/06.txt
+docker run --rm -i advent-2026-day06 --part 2 < .private/inputs/06.txt
+```
+
+Docker använder den [officiella Python-imagen](https://github.com/docker-library/official-images/blob/master/library/python)
+`python:3.15.2-slim-bookworm`, kopierar enbart dag 6 och kör testerna vid bygget.
+Privata indata skickas in först vid körning. Docker-motorn måste vara igång.
+
+Källkoden ligger i `src/` och testerna i `tests/`, enligt analysstrukturen.
+Ingen `solution.json` behövs. Pusha dagskoden när lösningen är redo.
+
 ## Registrera dig i tre steg
 
 Du kan göra hela registreringen i webbläsaren. [Haka på](https://aoc.artofcode.se/kom-igang/) visar samma steg med årsväljare och kopierbar gruppkod.
