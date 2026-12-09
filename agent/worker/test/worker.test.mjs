@@ -224,7 +224,8 @@ test("agent reports require both approvals, a published commit, enablement and t
   assert.equal((await announceSolution(f.storage, f.env, 6, f.client)).status, "before_start");
   assert.equal(f.creations(), 0);
   assert.match(solutionAnnouncement(10, "b".repeat(40)).title, /Erlang/);
-  assert.match(solutionAnnouncement(11, "b".repeat(40)).title, /Python/);
+  assert.match(solutionAnnouncement(11, "b".repeat(40)).title, /Rust/);
+  assert.match(solutionAnnouncement(12, "b".repeat(40)).title, /Zig/);
 });
 
 test("agent forum retries and concurrent calls create one post without changing solution state", async () => {

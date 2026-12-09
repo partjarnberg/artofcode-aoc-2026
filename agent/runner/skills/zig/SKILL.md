@@ -5,11 +5,11 @@ description: Implement the selected Advent of Code agent solution in Zig using t
 
 # Zig
 
-Use Zig (0.15+) and `std`. Do not add `build.zig`, `build.zig.zon`, external packages or C dependencies; the host invokes `zig build-exe` and `zig test` directly.
+Use Zig **0.15.2** and `std`. Do not add `build.zig`, `build.zig.zon`, external packages or C dependencies; the host invokes `zig build-exe` and `zig test` directly.
 
 ## Structure & CLI
 
-- Write `src/main.zig` with `pub fn main() !void`. Keep `main` thin: parse mandatory `--part 1` or `--part 2` via `std.process.argsAlloc`, read all of stdin into memory, dispatch to the solver and write exactly one answer line to stdout.
+- Write `src/main.zig` with `pub fn main() !void`. Keep `main` thin: parse mandatory `--part 1` or `--part 2` via `std.process.argsAlloc`, read stdin with `std.fs.File.stdin().readToEndAlloc(allocator, max_bytes)`, dispatch to the solver and write exactly one answer line with `std.fs.File.stdout().writeAll(...)`. These APIs match the pinned compiler version.
 - Expose `pub fn parse(...)`, `pub fn solvePart1(...)` and `pub fn solvePart2(...)` (accepting an `std.mem.Allocator`) so unit tests can call parsing and both solvers directly with `std.testing.allocator`.
 - Put any helper files under `src/` and import them with `@import("...")`.
 
@@ -24,7 +24,7 @@ Use Zig (0.15+) and `std`. Do not add `build.zig`, `build.zig.zon`, external pac
 
 ## Testing
 
-- Write `tests/solution_tests.zig` importing `../src/main.zig` (or referenced from a `comptime { _ = @import(...); }` test block) using `test "..." { ... }` blocks and `std.testing.expectEqual` / `std.testing.expectEqualStrings`.
+- Write `tests/solution_tests.zig` importing the named module with `const solution = @import("solution");`. The host supplies `--dep solution -Mroot=tests/solution_tests.zig -Msolution=src/main.zig`; do not import `../src/main.zig` across module roots. Write tests using `test "..." { ... }` blocks and `std.testing.expectEqual` / `std.testing.expectEqualStrings`.
 - Always pass `std.testing.allocator` into parsing and solver functions during tests so leak detection runs automatically.
 - The host runs `zig test` during the Docker build and requires at least one passing test, with no `error.SkipZigTest`. Use your own small synthetic inputs, boundary cases and part 1 regression tests; never embed private input or copied puzzle examples.
 

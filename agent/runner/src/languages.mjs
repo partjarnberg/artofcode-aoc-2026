@@ -15,13 +15,13 @@ const erlangTests =
     "case eunit:test(solution_tests, [verbose]) of ok -> halt(0); _ -> halt(1) end.";
 
 const rustFlags = "--edition=2024 -C codegen-units=1";
-const compileRustTest = `rustc ${rustFlags} --test src/main.rs -o /tmp/test_runner`;
-const compileRustBin = `rustc ${rustFlags} -O src/main.rs -o /tmp/solution`;
+const compileRustTest = `rustc ${rustFlags} --test src/main.rs -o /build/test_runner`;
+const compileRustBin = `rustc ${rustFlags} -O src/main.rs -o /build/solution`;
 
 const zigCacheFlags =
-    "--cache-dir /tmp/zig-cache --global-cache-dir /tmp/zig-global";
+    "--cache-dir /build/zig-cache --global-cache-dir /build/zig-global";
 const zigTestArgs =
-    "--dep solution -Mroot=tests/solution_tests.zig -Msolution=src/main.zig --summary all";
+    "--dep solution -Mroot=tests/solution_tests.zig -Msolution=src/main.zig";
 
 function stripFrontmatter(markdown) {
   return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n+/, "");
@@ -115,6 +115,7 @@ export const languages = {
   },
   rust: {
     name: "Rust",
+    nativeBuild: true,
     image: config.runtimeImages.rust,
     entryFile: "src/main.rs",
     testFile: "tests/solution_tests.rs",
@@ -123,30 +124,31 @@ export const languages = {
     testCommand: [
       "sh",
       "-ec",
-      `${compileRustTest} && /tmp/test_runner --test-threads=1`,
+      `${compileRustTest} && /build/test_runner --test-threads=1`,
     ],
     runCommand: (part) => [
       "sh",
       "-ec",
-      `${compileRustBin} && exec /tmp/solution --part "$1"`,
+      `${compileRustBin} && exec /build/solution --part "$1"`,
       "run-solution",
       String(part),
     ],
     testsPassed: (output) =>
         /test result: ok\. [1-9]\d* passed; 0 failed; 0 ignored;/.test(output),
     dockerBuild: [
-      `RUN ${compileRustTest} && /tmp/test_runner --test-threads=1 && rm -f /tmp/test_runner`,
+      `RUN ${compileRustTest} && /build/test_runner --test-threads=1 && rm -f /build/test_runner`,
       `RUN rustc ${rustFlags} -O src/main.rs -o /app/solution`,
     ],
     entrypoint: ["/app/solution"],
   },
   zig: {
     name: "Zig",
+    nativeBuild: true,
     image: config.runtimeImages.zig,
     entryFile: "src/main.zig",
     testFile: "tests/solution_tests.zig",
     sourcePattern: /^(src|tests)\/(?:[a-z][a-z0-9_]*\/)*[a-z][a-z0-9_]*\.zig$/,
-    environment: ["ZIG_LOCAL_CACHE_DIR=/tmp/zig-cache", "ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global"],
+    environment: ["ZIG_LOCAL_CACHE_DIR=/build/zig-cache", "ZIG_GLOBAL_CACHE_DIR=/build/zig-global"],
     testCommand: [
       "sh",
       "-ec",
@@ -155,15 +157,15 @@ export const languages = {
     runCommand: (part) => [
       "sh",
       "-ec",
-      `zig build-exe -fsingle-threaded -Mroot=src/main.zig -OReleaseFast -femit-bin=/tmp/solution ${zigCacheFlags} && exec /tmp/solution --part "$1"`,
+      `zig build-exe -fsingle-threaded -Mroot=src/main.zig -OReleaseFast -femit-bin=/build/solution ${zigCacheFlags} && exec /build/solution --part "$1"`,
       "run-solution",
       String(part),
     ],
     testsPassed: (output) =>
-        /\b[1-9]\d* passed; 0 skipped; 0 failed\b/.test(output),
+        /^All [1-9]\d* tests passed\.$/m.test(output) && !/skipped|failed|leaked/i.test(output),
     dockerBuild: [
-      `RUN zig test -fsingle-threaded ${zigTestArgs} ${zigCacheFlags} && rm -rf /tmp/zig-*`,
-      `RUN zig build-exe -fsingle-threaded -Mroot=src/main.zig -OReleaseFast -femit-bin=/app/solution ${zigCacheFlags} && rm -rf /tmp/zig-*`,
+      `RUN zig test -fsingle-threaded ${zigTestArgs} ${zigCacheFlags} && rm -rf /build/zig-*`,
+      `RUN zig build-exe -fsingle-threaded -Mroot=src/main.zig -OReleaseFast -femit-bin=/app/solution ${zigCacheFlags} && rm -rf /build/zig-*`,
     ],
     entrypoint: ["/app/solution"],
   },
@@ -174,6 +176,7 @@ export function languageForDay(day) {
   const id = config.languagesByDay[String(day)];
   if (!Object.hasOwn(languages, id))
     throw new Error(`Unsupported language for day ${day}: ${id}`);
+  if (!languages[id].image) throw new Error(`Missing runtimeImages.${id}`);
   return { id, ...languages[id] };
 }
 
@@ -192,6 +195,8 @@ export async function loadInstructions(language) {
 export function dockerfile(language, day) {
   return [
     `FROM ${language.image}`,
+    "USER root",
+    ...(language.nativeBuild ? ["RUN mkdir -p /build"] : []),
     ...language.environment.map((variable) => {
       const separator = variable.indexOf("=");
       const name = variable.slice(0, separator);

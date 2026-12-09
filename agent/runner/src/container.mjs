@@ -38,6 +38,7 @@ export async function runInContainer(root, language, command, input = "") {
     "65532:65532",
     "--tmpfs",
     "/tmp:rw,noexec,nosuid,size=64m",
+    ...(language.nativeBuild ? ["--tmpfs", "/build:rw,exec,nosuid,nodev,size=256m,mode=1777"] : []),
     "--mount",
     `type=bind,src=${directory},dst=/app,readonly`,
     "--workdir",

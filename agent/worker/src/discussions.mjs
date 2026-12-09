@@ -1,7 +1,7 @@
 import { config } from "@julstok/shared/rules";
 
 export function solutionAnnouncement(day, commit) {
-  const language = { java: "Java", python: "Python", erlang: "Erlang" }[config.languagesByDay[day]];
+  const language = { java: "Java", python: "Python", erlang: "Erlang", rust: "Rust", zig: "Zig" }[config.languagesByDay[day]];
   if (!language) throw new Error("discussion_language_missing");
   const directory = `days/${String(day).padStart(2, "0")}/agent`;
   const marker = `<!-- julstok:agent:${config.repository}:${config.year}:${day} -->`;

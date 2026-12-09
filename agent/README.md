@@ -61,7 +61,7 @@ agent/
 │   ├── src/solver.mjs          Claude Agent SDK och verktygen
 │   ├── src/publish.mjs         Publicering och analysstart
 │   ├── instructions/solve.md   Gemensam arbetsinstruktion
-│   └── skills/                 Java, Python och Erlang
+│   └── skills/                 Python, Java, Erlang, Rust och Zig
 └── shared/                     Kod som båda paketen använder
     ├── src/rules.mjs           Konfiguration, budget och tillståndsregler
     └── src/github.mjs          Start av GitHub-workflows
@@ -104,8 +104,8 @@ Inför varje dag läser [`loadInstructions()`](runner/src/languages.mjs) `solve.
   "8": "python",
   "9": "java",
   "10": "erlang",
-  "11": "python",
-  "12": "java"
+  "11": "rust",
+  "12": "zig"
 }
 ```
 
@@ -114,12 +114,18 @@ Inför varje dag läser [`loadInstructions()`](runner/src/languages.mjs) `solve.
 | [Python](runner/skills/python/SKILL.md) | `src/main.py` | `tests/test_solution.py`, unittest | Python 3.15 |
 | [Java](runner/skills/java/SKILL.md) | `src/App.java` | `tests/AppTest.java`, vanliga assertions | Java 25 på GraalVM JVM |
 | [Erlang](runner/skills/erlang/SKILL.md) | `src/solution.erl` | `tests/solution_tests.erl`, EUnit | Erlang/OTP 29 |
+| [Rust](runner/skills/rust/SKILL.md) | `src/main.rs` | `tests/solution_tests.rs`, rustc --test | Rust 1.100.1, edition 2024 |
+| [Zig](runner/skills/zig/SKILL.md) | `src/main.zig` | `tests/solution_tests.zig`, zig test | Zig 0.15.2 |
 
 Alla läser stdin och tar `--part 1` eller `--part 2`. Bara standardbibliotek används. Java kompileras med `javac`; ingen Gradle-konfiguration eller native-image-kompilering behövs för agentspåret.
 
-Samma språkval bestämmer vilken skill som läses, vilka filer agenten får skriva, hur tester och lösningar körs och vilken Dockerfile som publiceras. Kopplingen finns samlad i [`languages.mjs`](runner/src/languages.mjs). `runtimeImages` anger Dockerbilderna.
+Samma språkval bestämmer vilken skill som läses, vilka filer agenten får skriva, hur tester och lösningar körs och vilken Dockerfile som publiceras. Kopplingen finns samlad i [`languages.mjs`](runner/src/languages.mjs). `runtimeImages` anger Dockerbilderna. Rust använder [Dockers officiella Rust-image](https://hub.docker.com/_/rust). Zig använder [bare-devcontainers image](https://github.com/bare-devcontainer/images), låst till version och digest.
 
-En push av språkvalet eller skill-filerna räcker för nästa Actions-körning; den kräver ingen Worker-deploy. Byt inte språk mitt i en delvis färdig dag. Omkörningar återanvänder dagens tidigare publicerade agentkod och budget. Redan färdigpublicerade dagar skrivs inte om automatiskt.
+Rust och Zig kompilerar och kör binärer i en separat tillfällig `/build`-yta i containern. Källkoden är skrivskyddad, `/tmp` tillåter inte körbara filer och nätverk, hemligheter, CPU, minne och körtid är begränsade.
+
+När du lägger till ett språk behövs dess skill, `runtimeImages`, språkprofilen i `languages.mjs`, ett körbart exempel i `runner/test/fixtures.mjs` och namnet för forumrapporter i `worker/src/discussions.mjs`. Kör `npm --prefix agent test` och `npm --prefix agent run test:docker`; det senare verifierar både agentens körmiljö och den Dockerfile som deltagare får.
+
+En push av skill-filerna räcker för nästa Actions-körning. Vid ändring av språkvalet ska även Workern deployas med `npm --prefix agent run deploy`, eftersom forumrapporterna läser samma konfiguration i Cloudflare. Byt inte språk mitt i en delvis färdig dag. Omkörningar återanvänder dagens tidigare publicerade agentkod och budget. Redan färdigpublicerade dagar skrivs inte om automatiskt.
 
 ## MCP-verktyg
 

@@ -5,7 +5,7 @@ description: Implement the selected Advent of Code agent solution in Rust (2024 
 
 # Rust
 
-Use stable Rust (2024 edition) and the standard library (`std`). Do not add `Cargo.toml`, external crates or build scripts; the host compiles directly with `rustc`.
+Use Rust **1.100.1** (2024 edition) and the standard library (`std`). Do not add `Cargo.toml`, external crates or build scripts; the host compiles directly with `rustc`.
 
 ## Structure & CLI
 

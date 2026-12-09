@@ -39,7 +39,7 @@ test(
         assert.ok(!options.headers["anthropic-beta"]);
         const body = JSON.parse(options.body);
         assert.equal(body.model, config.model);
-        assert.ok(JSON.stringify(body.system).includes("name: java"));
+        assert.ok(JSON.stringify(body.system).includes("## Selected language: Java"));
         assert.ok(JSON.stringify(body.messages[0]).includes("in Java"));
         assert.ok(body.max_tokens <= config.maxOutputTokens);
         assert.equal(body.tools.length, 8);

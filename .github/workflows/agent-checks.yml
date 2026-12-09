@@ -27,5 +27,5 @@ jobs:
         run: npm --prefix agent test && npm --prefix agent run plan
       - name: Bygg och testa Workern i Cloudflares körmiljö utan externa anrop
         run: npm --prefix agent run check:worker
-      - name: Testa Python, Java och Erlang i Docker
+      - name: Testa alla fem språk i Docker
         run: npm --prefix agent run test:docker

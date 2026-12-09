@@ -25,9 +25,12 @@ test("every day selects a supported language and loads only its skill", async ()
     assert.equal(language.id, id);
     const instructions = await loadInstructions(language);
     assert.ok(instructions.includes("submit_solution(part=1)"));
-    assert.ok(instructions.includes(`name: ${id}`));
+    assert.ok(instructions.includes(`## Selected language: ${language.name}`));
+    assert.ok(instructions.includes(`# ${language.name}`));
+    assert.ok(!instructions.includes(`name: ${id}`), "skill frontmatter is stripped");
+    assert.equal(typeof language.image, "string");
     for (const other of Object.keys(languages).filter((name) => name !== id)) {
-      assert.ok(!instructions.includes(`name: ${other}`));
+      assert.ok(!instructions.includes(`# ${languages[other].name}\n`));
     }
   }
   assert.throws(() => languageForDay(13), /invalid_day/);
@@ -81,7 +84,7 @@ test("each language limits source files and exports the matching Docker image", 
 test("test summaries reject empty, skipped and failed suites", () => {
   assert.equal(languages.python.testsPassed("Ran 0 tests"), false);
   assert.equal(languages.python.testsPassed("Ran 3 tests; skipped=1"), false);
-  assert.equal(languages.python.testsPassed("Ran 3 tests; OK"), true);
+  assert.equal(languages.python.testsPassed("Ran 3 tests\n\nOK"), true);
   assert.equal(languages.java.testsPassed("Passed 0 tests."), false);
   assert.equal(languages.java.testsPassed("Passed 3 tests."), true);
   assert.equal(
@@ -94,4 +97,16 @@ test("test summaries reject empty, skipped and failed suites", () => {
     languages.erlang.testsPassed("All 2 tests passed. Test cancelled"),
     false,
   );
+});
+
+
+test("native test summaries reject empty, skipped, failed and leaking suites", () => {
+  assert.equal(languages.rust.testsPassed("test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;"), true);
+  for (const summary of ["test result: ok. 0 passed; 0 failed; 0 ignored;", "test result: ok. 1 passed; 0 failed; 1 ignored;", "test result: FAILED. 1 passed; 1 failed; 0 ignored;"]) {
+    assert.equal(languages.rust.testsPassed(summary), false);
+  }
+  assert.equal(languages.zig.testsPassed("1/1 test.parts...OK\nAll 1 tests passed.\n"), true);
+  for (const summary of ["All 0 tests passed.", "1 passed; 1 skipped; 0 failed.", "1 passed; 0 skipped; 1 failed.", "All 1 tests passed.\n1 tests leaked memory."]) {
+    assert.equal(languages.zig.testsPassed(summary), false);
+  }
 });

@@ -71,6 +71,65 @@ parts_test() ->
     ?assertEqual(22, solution:solve(2, [4, 7])).
 `,
   },
+  rust: {
+    "src/main.rs": String.raw`use std::io::{self, Read};
+
+pub fn solve(part: i64, input: &str) -> i64 {
+    input.split_whitespace().map(|n| n.parse::<i64>().unwrap()).sum::<i64>() * part
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    assert_eq!(args[1], "--part");
+    let mut input = String::new();
+    io::stdin().read_to_string(&mut input).unwrap();
+    println!("{}", solve(args[2].parse().unwrap(), &input));
+}
+
+#[cfg(test)]
+#[path = "../tests/solution_tests.rs"]
+mod solution_tests;
+`,
+    "tests/solution_tests.rs": String.raw`#[test]
+fn both_parts() {
+    assert_eq!(crate::solve(1, "4 7"), 11);
+    assert_eq!(crate::solve(2, "4 7"), 22);
+}
+`,
+  },
+  zig: {
+    "src/main.zig": String.raw`const std = @import("std");
+
+pub fn solve(allocator: std.mem.Allocator, part: i64, input: []const u8) !i64 {
+    _ = allocator;
+    var numbers = std.mem.tokenizeAny(u8, input, " \n\r\t");
+    var total: i64 = 0;
+    while (numbers.next()) |number| total += try std.fmt.parseInt(i64, number, 10);
+    return total * part;
+}
+
+pub fn main() !void {
+    const allocator = std.heap.page_allocator;
+    const args = try std.process.argsAlloc(allocator);
+    defer std.process.argsFree(allocator, args);
+    if (args.len != 3 or !std.mem.eql(u8, args[1], "--part")) return error.InvalidArguments;
+    const input = try std.fs.File.stdin().readToEndAlloc(allocator, 1_000_000);
+    defer allocator.free(input);
+    const answer = try solve(allocator, try std.fmt.parseInt(i64, args[2], 10), input);
+    var buffer: [64]u8 = undefined;
+    const output = try std.fmt.bufPrint(&buffer, "{d}\n", .{answer});
+    try std.fs.File.stdout().writeAll(output);
+}
+`,
+    "tests/solution_tests.zig": String.raw`const std = @import("std");
+const solution = @import("solution");
+
+test "both parts" {
+    try std.testing.expectEqual(@as(i64, 11), try solution.solve(std.testing.allocator, 1, "4 7"));
+    try std.testing.expectEqual(@as(i64, 22), try solution.solve(std.testing.allocator, 2, "4 7"));
+}
+`,
+  },
 };
 
 export async function writeFixture(root, language) {
