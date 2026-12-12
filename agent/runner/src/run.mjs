@@ -6,14 +6,16 @@ import {
   availableDays,
   report,
   reservedCost,
-  requireAvailableBudget,
+  isComplete,
 } from "@julstok/shared/rules";
 import { selectRunDays } from "./run-selection.mjs";
 import { stateClient } from "./state-client.mjs";
 import { Aoc } from "./aoc.mjs";
 import { startModelProxy } from "./model-proxy.mjs";
 import { exportSolution } from "./files.mjs";
-import { pullImage, testSolution, solve } from "./container.mjs";
+import { pullImage } from "./container.mjs";
+import { runWithFeedback } from "./feedback.mjs";
+import { canResumeWithoutModel, verifyWorkspace } from "./verification.mjs";
 import { languageForDay, loadInstructions } from "./languages.mjs";
 import { runSolver } from "./solver.mjs";
 import { publicErrorCode } from "./errors.mjs";
@@ -29,10 +31,12 @@ async function main(mode) {
       return printPlan(days);
     case "--status":
       return printStatus(days);
+    case "--verify":
+      return solveReleasedDays(days, true);
     case "--live":
       return solveReleasedDays(days);
     default:
-      throw new Error("Usage: node agent/runner/src/run.mjs --plan|--status|--live");
+      throw new Error("Usage: node agent/runner/src/run.mjs --plan|--status|--verify|--live");
   }
 }
 
@@ -61,6 +65,8 @@ async function printStatus(days) {
         spentUsd: saved.spent / 1e6,
         reservedUsd: reservedCost(saved) / 1e6,
         acceptedParts: saved.approved,
+        finalStar: Boolean(saved.finalStar),
+        complete: isComplete(saved),
         publishedCommit: saved.published,
         attempts: Object.fromEntries(
           Object.entries(saved.attempts).map(([part, attempts]) => [
@@ -76,13 +82,13 @@ async function printStatus(days) {
   }
 }
 
-async function solveReleasedDays(days) {
-  const manifest = await checkLiveConfiguration();
+async function solveReleasedDays(days, verifyOnly = false) {
+  const manifest = await checkLiveConfiguration(verifyOnly);
   const state = stateClient(process.env.AGENT_WORKER_URL);
   const { days: pending, improve } = await selectRunDays(
     days,
     state,
-    process.env.IMPROVE_DAY,
+    verifyOnly ? "none" : process.env.IMPROVE_DAY,
   );
   if (!pending.length) {
     console.log(
@@ -101,15 +107,18 @@ async function solveReleasedDays(days) {
   const readme = await readFile(path.join(repositoryRoot, "README.md"), "utf8");
   const plan = [];
   for (const day of pending) {
-    const completed = await solveDay({ day, state, readme, plan, improve });
+    if (verifyOnly && !(await state(day, "status")).approved.length) continue;
+    const completed = await solveDay({ day, state, readme, plan, improve, verifyOnly });
     if (!completed) break;
   }
 }
 
-async function checkLiveConfiguration() {
+async function checkLiveConfiguration(verifyOnly) {
   if (process.env.GITHUB_ACTIONS !== "true")
     throw new Error("Live runs are restricted to GitHub Actions.");
-  for (const name of ["ANTHROPIC_API_KEY", "AOC_SESSION", "AGENT_WORKER_URL"]) {
+  const required = ["AOC_SESSION", "AGENT_WORKER_URL"];
+  if (!verifyOnly) required.push("ANTHROPIC_API_KEY");
+  for (const name of required) {
     if (!process.env[name]) throw new Error(`Missing ${name}.`);
   }
   const manifest = JSON.parse(
@@ -124,7 +133,7 @@ async function checkLiveConfiguration() {
   return manifest;
 }
 
-async function solveDay({ day, state, readme, plan, improve }) {
+async function solveDay({ day, state, readme, plan, improve, verifyOnly }) {
   const language = languageForDay(day);
   const number = String(day).padStart(2, "0");
   const workspace = path.join(privateRoot, `work-${number}`);
@@ -132,70 +141,60 @@ async function solveDay({ day, state, readme, plan, improve }) {
   const staged = path.join(privateRoot, "publish", `days/${number}/agent`);
   const aoc = new Aoc({ day, session: process.env.AOC_SESSION, state });
   const initial = await state(day, "claim");
-  let proxy;
+  const context = { day, language, workspace, aoc, state };
+  let verified;
+  let started = false;
   let failure;
   try {
-    requireAvailableBudget(initial);
     await pullImage(language);
     await restorePublishedCode(number, workspace);
-    const instructions = await loadInstructions(language);
-    const page = await aoc.getPage();
-    await aoc.input();
-    if (improve) {
-      await access(path.join(workspace, language.entryFile));
-      if (page.answers.length !== 2)
-        throw new Error("improvement_requires_accepted_answers");
-      console.log(`Day ${day}: improving the published solution within its existing budget.`);
+    await aoc.getPage();
+    const status = initial.approved.includes(1) ? await aoc.partTwo() : "locked";
+    const hasSource = await access(path.join(workspace, language.entryFile))
+      .then(() => true, () => false);
+    const resume = !improve && hasSource && canResumeWithoutModel(initial, status);
+    if (verifyOnly || resume) {
+      console.log(`Day ${day}: checking existing code without Claude or submissions.`);
+      verified = await verifyWorkspace(context);
+    } else {
+      if (improve) {
+        if (!hasSource || !canResumeWithoutModel(initial, status))
+          throw new Error("improvement_requires_accepted_answers");
+      }
+      const instructions = await loadInstructions(language);
+      await aoc.input();
+      console.log(`Day ${day}: started with ${language.name} and agent/runner/skills/${language.id}/SKILL.md.`);
+      await runWithFeedback({
+        day,
+        state,
+        run: limits => {
+          started = true;
+          verified = undefined;
+          return runSession({ ...context, home, instructions, readme, improve, ...limits });
+        },
+        verify: async () => {
+          verified = await verifyWorkspace(context);
+          if (!verified.complete) throw new Error("part_two_missing");
+        },
+      });
     }
-    proxy = await startModelProxy({
-      day,
-      state,
-      apiKey: process.env.ANTHROPIC_API_KEY,
-      initialPromptIsPublic: true,
-    });
-    console.log(
-      `Day ${day}: started with ${language.name} and agent/runner/skills/${language.id}/SKILL.md.`,
-    );
-    await runSolver({
-      improve,
-      day,
-      language,
-      workspace,
-      home,
-      instructions,
-      readme,
-      aoc,
-      proxy,
-      state,
-    });
+    if (!verified.complete) throw new Error("part_two_missing");
   } catch (error) {
     failure = error;
   } finally {
     try {
-      await proxy?.close();
-    } catch (error) {
-      failure = error;
-    }
-    try {
-      if (!improve || !failure) {
-        await stageApprovedSolution({
-          day,
-          language,
-          workspace,
-          staged,
-          aoc,
-          state,
-          plan,
-        });
+      if (failure && started && !improve) {
+        verified ??= await verifyWorkspace({ ...context, partialOnly: true });
       }
+      if (verified && (!failure || (started && !improve && !verified.complete)))
+        await stageApprovedSolution({ ...context, staged, plan, verified });
     } catch (error) {
       failure ||= error;
     } finally {
       await state(day, "release");
     }
   }
-  const completed = (await state(day, "status")).approved.includes(2);
-  if (failure || !completed) {
+  if (failure) {
     console.error(
       `::error::Day ${day} stopped (${publicErrorCode(failure)}). No further puzzles will run in this job. Use the workflow's status mode before retrying.`,
     );
@@ -203,6 +202,20 @@ async function solveDay({ day, state, readme, plan, improve }) {
     return false;
   }
   return true;
+}
+
+async function runSession(options) {
+  const proxy = await startModelProxy({
+    day: options.day,
+    state: options.state,
+    apiKey: process.env.ANTHROPIC_API_KEY,
+    initialPromptIsPublic: true,
+  });
+  try {
+    return await runSolver({ ...options, proxy });
+  } finally {
+    await proxy.close();
+  }
 }
 
 async function restorePublishedCode(number, workspace) {
@@ -225,27 +238,9 @@ async function restorePublishedCode(number, workspace) {
 }
 
 async function stageApprovedSolution({
-  day,
-  language,
-  workspace,
-  staged,
-  aoc,
-  state,
-  plan,
+  day, language, workspace, staged, plan, verified,
 }) {
-  const saved = await state(day, "status");
-  if (!saved.approved.length) return;
-  if (!(await testSolution(workspace, language)).passed)
-    throw new Error("tests_failed");
-  const page = await aoc.getPage(true);
-  const input = await aoc.input();
-  for (const part of saved.approved) {
-    if (
-      (await solve(workspace, part, input, language)) !== page.answers[part - 1]
-    ) {
-      throw new Error("accepted_solution_changed");
-    }
-  }
+  const { saved, page, input, complete } = verified;
   await exportSolution({
     source: workspace,
     target: staged,
@@ -262,7 +257,7 @@ async function stageApprovedSolution({
   plan.push({
     day,
     parts: saved.approved,
-    complete: saved.approved.length === 2,
+    complete,
   });
   await writeFile(planPath, JSON.stringify(plan, null, 2) + "\n");
   console.log(

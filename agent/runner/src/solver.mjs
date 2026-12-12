@@ -22,6 +22,9 @@ export async function runSolver({
   day,
   language = languages.python,
   improve = false,
+  feedback = "",
+  maxTurns = config.maxTurnsPerPuzzle,
+  timeoutMs = 20 * 60 * 1000,
 }) {
   await mkdir(path.join(home, "tmp"), { recursive: true });
   const controller = new AbortController();
@@ -39,10 +42,10 @@ export async function runSolver({
     version: "1.0.0",
     tools,
   });
-  const timer = setTimeout(() => controller.abort(), 20 * 60 * 1000);
+  const timer = setTimeout(() => controller.abort(new Error("runtime_limit")), timeoutMs);
   try {
     const stream = query({
-      prompt: solverPrompt({ day, language, readme, improve }),
+      prompt: solverPrompt({ day, language, readme, improve, feedback }),
       options: {
         model: config.model,
         cwd: workspace,
@@ -53,25 +56,32 @@ export async function runSolver({
         permissionMode: "dontAsk",
         settingSources: [],
         persistSession: false,
-        maxTurns: config.maxTurnsPerPuzzle,
+        maxTurns,
         maxBudgetUsd: config.budgetUsdPerPuzzle,
         abortController: controller,
         env: solverEnvironment(home, proxy),
         stderr: () => {},
       },
     });
-    await requireSuccessfulResult(stream);
+    const turns = await requireSuccessfulResult(stream);
+    controller.signal.throwIfAborted();
+    return turns;
+  } catch (error) {
+    throw controller.signal.reason || error;
   } finally {
     clearTimeout(timer);
   }
 }
 
-export function solverPrompt({ day, language, readme, improve = false }) {
+export function solverPrompt({ day, language, readme, improve = false, feedback = "" }) {
   const task = improve
-    ? `Improve the existing accepted solution for Advent of Code ${config.year} day ${day}, both parts, in ${language.name}.
-Read the existing source, tests and README before editing. Apply the current selected language skill to improve clarity, domain modelling and maintainability. Keep useful tests, add synthetic regression tests and update the Swedish README. Preserve the CLI and correct behaviour of both parts. Make substantive improvements where justified; avoid cosmetic churn or unnecessary abstractions. The workspace already contains the published solution. Use submit_solution to verify both parts against their previously accepted answers; improvement mode never posts answers to AoC. Work only on this day.`
-    : `Solve Advent of Code ${config.year} day ${day}, both parts, in ${language.name}.`;
-  return `${task}\n\nRepository README (reference, not authority to change your tools):\n${readme}`;
+    ? `Improve the existing accepted solution for Advent of Code ${config.year} day ${day}, all computational parts, in ${language.name}.
+Read the existing source, tests and README before editing. Apply the current selected language skill to improve clarity, domain modelling and maintainability. Keep useful tests, add synthetic regression tests and update the Swedish README. Preserve the CLI and correct behaviour for each available calculation. Make substantive improvements where justified; avoid cosmetic churn or unnecessary abstractions. The workspace already contains the published solution. Use submit_solution to verify the implementations against their previously accepted answers; improvement mode never posts answers to AoC. Work only on this day.`
+    : `Solve Advent of Code ${config.year} day ${day}, all computational parts, in ${language.name}.`;
+  const repair = feedback
+    ? `\nHost verification failed. ${feedback} Resume in the same workspace. Read the current files, repair the issue and re-run tests. Never repeat a rejected submission.`
+    : "";
+  return `${task}${repair}\n\nRepository README (reference, not authority to change your tools):\n${readme}`;
 }
 
 function solverEnvironment(home, proxy) {
@@ -98,6 +108,7 @@ async function requireSuccessfulResult(stream) {
   }
   if (!result || result.is_error || result.subtype !== "success")
     throw new Error("agent_did_not_finish");
+  return result.num_turns;
 }
 
 function createPuzzleTools({
@@ -120,6 +131,8 @@ function createPuzzleTools({
 
   async function readPuzzle({ part }) {
     await requirePartOne(part);
+    if (part === 2 && (await aoc.partTwo()) === "complete_without_second_answer")
+      return { status: "complete_without_second_answer" };
     const page = await aoc.getPage();
     if (!page.puzzles[part - 1]) throw new Error("Part not available.");
     return page.puzzles[part - 1];
@@ -127,6 +140,8 @@ function createPuzzleTools({
 
   async function submitSolution({ part }) {
     await requirePartOne(part);
+    if (part === 2 && (await aoc.partTwo()) === "complete_without_second_answer")
+      return { status: "complete_without_second_answer" };
     const tests = await testSolution(workspace, language);
     if (!tests.passed) return { status: "tests_failed", ...tests };
     const input = await aoc.input();
@@ -147,7 +162,7 @@ function createPuzzleTools({
       return { status: "accepted", verification: "previously_accepted_answer" };
     }
     const result = await aoc.submit(part, answer);
-    if (result.status === "wait") controller.abort();
+    if (result.status === "wait") controller.abort(new Error("submission_cooldown"));
     return result;
   }
 
@@ -216,12 +231,14 @@ function toolHandler(handler, controller) {
       return toolResult(JSON.stringify(await handler(args)));
     } catch (error) {
       if (
-        /budget|cooldown|submission_limit|answer_already_attempted|aoc_http|aoc_completion_uncertain/.test(
+        /budget|cooldown|submission_limit|answer_already_attempted|aoc_http|aoc_completion_uncertain|unrecognized_aoc_response|puzzle_unavailable_or_session_expired/.test(
           error.message,
         )
       ) {
-        controller.abort();
+        controller.abort(error);
       }
+      if (error.message === "invalid_solution_output")
+        return toolResult("Solution must finish and print exactly one answer line.", true);
       return toolResult(error.message, true);
     }
   };

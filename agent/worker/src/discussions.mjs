@@ -1,14 +1,18 @@
-import { config } from "@julstok/shared/rules";
+import { config, isComplete } from "@julstok/shared/rules";
 
-export function solutionAnnouncement(day, commit) {
+export function solutionAnnouncement(day, commit, finalStar = false) {
   const language = { java: "Java", python: "Python", erlang: "Erlang", rust: "Rust", zig: "Zig" }[config.languagesByDay[day]];
   if (!language) throw new Error("discussion_language_missing");
   const directory = `days/${String(day).padStart(2, "0")}/agent`;
   const marker = `<!-- julstok:agent:${config.repository}:${config.year}:${day} -->`;
   return {
     marker,
-    title: `Dag ${day} i ${language} – min agent har löst båda delarna`,
-    body: `Min agent har löst båda delarna av dag ${day} i Advent of Code ${config.year} med **${language}**. Koden är testad i Docker och svaren är godkända av AoC.\n\n` +
+    title: finalStar
+      ? `Dag ${day} i ${language} – två stjärnor i finalen`
+      : `Dag ${day} i ${language} – min agent har löst båda delarna`,
+    body: (finalStar
+      ? `Min agent har löst dag ${day} i Advent of Code ${config.year} med **${language}**. Koden är testad i Docker. AoC visar två stjärnor för dagen och ett beräknat svar.\n\n`
+      : `Min agent har löst båda delarna av dag ${day} i Advent of Code ${config.year} med **${language}**. Koden är testad i Docker och svaren är godkända av AoC.\n\n`) +
       `[Se lösningen och testerna](https://github.com/${config.repository}/tree/${commit}/${directory}) · ` +
       `[Så fungerar min agent](https://github.com/${config.repository}/tree/${commit}/agent)\n\n` +
       `Kika gärna på koden och dela hur du har angripit uppgiften eller byggt ditt eget agentflöde!\n\n${marker}`,
@@ -19,7 +23,7 @@ export async function announceSolution(storage, env, day, client = discussionCli
   if (env.DISCUSSIONS_ENABLED !== "true") return { status: "disabled" };
   if (day < config.discussions.firstDay) return { status: "before_start" };
   const state = await storage.get(`day:${day}`);
-  if (!state?.approved?.includes(1) || !state.approved.includes(2) || !/^[a-f0-9]{40}$/.test(state.published || "")) {
+  if (!isComplete(state) || !/^[a-f0-9]{40}$/.test(state.published || "")) {
     return { status: "not_published" };
   }
   if (!env.GITHUB_DISCUSSIONS_TOKEN) throw new Error("discussion_token_missing");
@@ -44,7 +48,7 @@ export async function announceSolution(storage, env, day, client = discussionCli
     const author = await client.viewer();
     if (author !== config.discussions.author) throw new Error("discussion_wrong_author");
     const destination = await client.destination("agentspåret");
-    const post = solutionAnnouncement(day, state.published);
+    const post = solutionAnnouncement(day, state.published, state.finalStar);
     const existing = await client.find(destination, post.marker, author);
     if (!existing && claim.status === "uncertain") throw new Error("discussion_creation_uncertain");
     let discussion = existing;

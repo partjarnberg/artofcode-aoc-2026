@@ -100,6 +100,12 @@ export function transition(original, operation, run, now = Date.now()) {
     case "approve":
       approvePart(state, operation, run, now);
       break;
+    case "final_star":
+      requireLease(state, run, now);
+      if (operation.day !== config.lastDay || state.approved.length !== 1 || state.approved[0] !== 1)
+        throw new Error("invalid_final_star");
+      state.finalStar = true;
+      break;
     case "published":
       recordPublication(state, operation);
       break;
@@ -175,6 +181,7 @@ function recordAttempt(state, { part, hash }, run, now) {
     throw new Error("invalid_attempt");
   if (part === 2 && !state.approved.includes(1))
     throw new Error("part_one_required");
+  if (state.finalStar) throw new Error("day_already_complete");
   const attempts = (state.attempts[part] ||= []);
   if (attempts.length >= config.maxSubmissionsPerPart)
     throw new Error("submission_limit");
@@ -196,11 +203,17 @@ function approvePart(state, { part }, run, now) {
   requireLease(state, run, now);
   if (![1, 2].includes(part) || (part === 2 && !state.approved.includes(1)))
     throw new Error("invalid_part");
+  if (state.finalStar && part === 2) throw new Error("day_already_complete");
   if (!state.approved.includes(part)) state.approved.push(part);
 }
 
+export function isComplete(state) {
+  return Boolean(state?.approved?.includes(1) &&
+    (state.approved.includes(2) || state.finalStar === true));
+}
+
 function recordPublication(state, { commit }) {
-  if (state.approved.length !== 2 || !/^[a-f0-9]{40}$/.test(commit))
+  if (!isComplete(state) || !/^[a-f0-9]{40}$/.test(commit))
     throw new Error("not_complete");
   state.published = commit;
 }

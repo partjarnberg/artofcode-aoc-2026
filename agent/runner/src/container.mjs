@@ -85,7 +85,7 @@ export async function solve(root, part, input, language = languages.python) {
     answer.length > 100 ||
     /[\r\n]/.test(answer)
   ) {
-    throw new Error("Solution must finish and print exactly one answer line.");
+    throw new Error("invalid_solution_output");
   }
   return answer;
 }

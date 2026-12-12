@@ -24,6 +24,8 @@ flowchart TD
         R <--> M
         M <--> D
         R --> V
+        V -->|Ett rättningsförsök om gränserna tillåter| R
+        A -->|Kontrollera befintlig kod utan Claude| V
         V -->|Nästa släppta dag| I
         V -->|Körningen avslutad| P
     end
@@ -75,7 +77,7 @@ Varje paket har egna tester och en egen `package.json`. `worker` och `runner` an
 2. [`agent.yml`](../.github/workflows/agent.yml): installerar, testar och startar `run.mjs --live`. Secrets finns på GitHub och tilldelas bara de steg som behöver dem.
 3. [`run.mjs`](runner/src/run.mjs): `solveReleasedDays()` hittar återstående dagar. För varje dag väljer `solveDay()` språk, läser instruktionerna och startar agenten.
 4. [`solver.mjs`](runner/src/solver.mjs): `runSolver()` ger Claude instruktionerna och åtta verktyg. Claude läser del 1, skriver kod, kör tester, rättar och lämnar svar. Efter godkänd del 1 kan den läsa och lösa del 2.
-5. Tillbaka i [`run.mjs`](runner/src/run.mjs): `stageApprovedSolution()` kör testerna igen och kontrollerar att programmet fortfarande ger de svar AoC har accepterat. Den förbereder enbart verifierade filer för publicering.
+5. [`verifyWorkspace()`](runner/src/verification.mjs) kör testerna igen och jämför programmets svar med de svar AoC har accepterat. [`runWithFeedback()`](runner/src/feedback.mjs) ger agenten en chans att rätta fel som slutkontrollen upptäcker. `stageApprovedSolution()` förbereder verifierade filer för publicering.
 6. [`publish.mjs`](runner/src/publish.mjs): uppdaterar checkouten, kopierar den verifierade lösningen, committar och pushar. Därefter startar den `advent.yml`, som registrerar pushen hos Julstök för analys.
 
 Läs dessa funktioner uppifrån och ned. Budget, filhantering och leverantörsanrop ligger i egna moduler så att huvudflödet går att följa utan deras detaljer.
@@ -88,7 +90,7 @@ Det är tre delar:
 
 | Källa | Innehåll |
 | --- | --- |
-| [`runner/instructions/solve.md`](runner/instructions/solve.md) | Det gemensamma arbetsflödet: förstå, implementera, testa, rätta och lämna in båda delarna. |
+| [`runner/instructions/solve.md`](runner/instructions/solve.md) | Det gemensamma arbetsflödet: förstå, implementera, testa, rätta och lämna in de delar som kräver ett svar. |
 | `runner/skills/<språk>/SKILL.md` | Språkets filstruktur, CLI, testkonventioner och kodstil. Endast dagens språk läses. |
 | Repots [`README.md`](../README.md) | Referens för deltagandet och hur en lösning ska publiceras. |
 
@@ -144,7 +146,7 @@ En push av skill-filerna räcker för nästa Actions-körning. Vid ändring av s
 
 ## Från verktygsanrop till AoC-svar
 
-Cloudflare startar Actions-jobbet och sparar budget, inlämningsförsök och status i ett Durable Object. Runnern identifierar sig mot Workern med GitHub OIDC. Claude väljer verktyg och argument; SDK:n kör verktyget på runnern och ger modellen resultatet. Diagrammet följer starten, arbetet med del 1 och publiceringen när båda delarna är klara:
+Cloudflare startar Actions-jobbet och sparar budget, inlämningsförsök och status i ett Durable Object. Runnern identifierar sig mot Workern med GitHub OIDC. Claude väljer verktyg och argument; SDK:n kör verktyget på runnern och ger modellen resultatet. Diagrammet följer starten, arbetet med del 1 och publiceringen när dagen är klar.
 
 ```mermaid
 sequenceDiagram
@@ -199,9 +201,22 @@ sequenceDiagram
         R-->>C: Testfel att rätta
     end
 
-    Note over C,R: Efter godkänd del 1 kan Claude läsa och lösa del 2
-    opt Båda delarna är godkända
-        R->>R: Verifiera och förbered kod för publicering
+    R->>A: Läs dagens status efter godkänd del 1
+    alt Del 2 har ett svarsfält
+        R-->>C: Lös och testa del 2
+    else AoC bekräftar finalen med ett enda svar
+        R-->>C: Dokumentera enbart del 1
+    else Oklart om dagen är klar
+        R-->>C: Stoppa utan ny inlämning
+    end
+    opt Dagen är klar
+        R->>R: Testa och jämför med registrerade svar
+        opt Rättningsbart fel och utrymme kvar
+            R-->>C: Beskriv felet
+            C->>R: Rätta i samma arbetsmapp
+            R->>R: Kör slutkontrollen igen
+        end
+        R->>R: Förbered verifierad kod för publicering
         Note over R: Nästa släppta dag körs före publiceringen.
         R->>R: Pusha verifierad kod och starta analys
         R->>F: Spara publicerad commit
@@ -212,6 +227,16 @@ sequenceDiagram
 `write_file` sparar källkod och tester i dagens arbetsmapp under `.private/agent/`. [`testSolution()`](runner/src/container.mjs) returnerar `stdout`, `stderr`, exitkod och `passed` från Docker. Claude får återkopplingen genom verktygsresultatet och kan skriva om filerna innan nästa test.
 
 [`submitSolution()`](runner/src/solver.mjs) tar bara emot vilken del som ska lämnas in. Runnern testar koden, kontrollerar att tidigare godkända delar fortfarande fungerar och beräknar svaret med privat indata. Efter AoC-godkännande verifieras filerna på nytt och förbereds för publicering under `days/NN/agent/`.
+
+### När finalen har ett enda svar
+
+Efter del 1 läser `read_puzzle(part=2)` av AoC-sidan. En vanlig del 2 har en uppgift och ett svarsfält. I finalen kan AoC i stället visa att båda stjärnorna är klara med ett enda registrerat svar. Då får Claude status `complete_without_second_answer`. Agenten avslutar med tester och README för del 1. Runnern jämför svaret med AoC och sparar den sista stjärnan separat som `finalStar`. Därefter fortsätter jobbet till nästa släppta dag om det finns en.
+
+Om svarsfältet saknas utan att AoC bekräftar resultatet läser verktyget om sidan en gång. Är läget fortfarande oklart stannar jobbet med `aoc_completion_uncertain`. Agenten skickar aldrig in del 1 igen som ersättning för en andra beräkning.
+
+### Om slutkontrollen hittar ett fel
+
+När Claude avslutar arbetet kan runnern ge en kort felbeskrivning och låta agenten göra **ett extra rättningsförsök** i samma arbetsmapp. Det gäller till exempel trasiga tester, en saknad fil eller en vanlig del 2 som agenten har lämnat ofärdig. Därefter körs slutkontrollen igen. Båda försöken delar på tid, modellturer, budget och inlämningsgränser. Oklar AoC-status, okänd debitering och fel i externa tjänster startar ingen automatisk omkörning.
 
 ### Inlämningen använder AoC:s webbformulär
 
@@ -231,13 +256,13 @@ Adressen och fältnamnen är angivna i koden. Uppgiftens HTML omvandlas till Mar
 
 Lösningen publiceras under `days/NN/agent/`: `src/`, `tests/`, README, Dockerfile och `run.json`. Agenten skriver koden, testerna och README. Systemet skapar Dockerfile och modellrapporten från API:ets faktiska modell-ID:n och tokenantal. `human_interventions` är `null`; systemet gissar inte hur mycket mänsklig hjälp som förekommit.
 
-Om bara del 1 blir godkänd kan den publiceras med `solution.json` som anger `parts: [1]`. Filen tas bort när båda delarna är klara. Privata arbetsfiler ligger under den ignorerade mappen `.private/agent/` på runnern. Indata, uppgiftstext, svar och modellkonversationer ska inte publiceras.
+Om bara del 1 blir godkänd kan den publiceras med `solution.json` som anger `parts: [1]`. Filen tas bort när koden löser två delar. För finalen med en enda beräkning ligger den kvar även när båda stjärnorna är klara. Privata arbetsfiler ligger under den ignorerade mappen `.private/agent/` på runnern. Indata, uppgiftstext, svar och modellkonversationer ska inte publiceras.
 
 Filerna kontrolleras före publicering. Om publiceringen misslyckas sparar Actions enbart den verifierade publika koden som artifact i sju dagar.
 
 ## Rapportera i Agentspåret
 
-Efter publiceringen ber GitHub Actions agent-Workern att skapa ett inlägg i [Agentspåret](https://github.com/artofcode-se/advent-starter/discussions/categories/agentsp%C3%A5ret), med **partjarnberg** som avsändare. Inlägget anger dag och språk samt länkar till den publicerade kodversionen. Båda delarna måste vara godkända av AoC och koden pushad. Ingen uppgiftstext, indata eller svar ingår i inlägget.
+Efter publiceringen ber GitHub Actions agent-Workern att skapa ett inlägg i [Agentspåret](https://github.com/artofcode-se/advent-starter/discussions/categories/agentsp%C3%A5ret), med **partjarnberg** som avsändare. Inlägget anger dag och språk samt länkar till den publicerade kodversionen. AoC måste ha bekräftat dagen och koden måste vara pushad. Ingen uppgiftstext, indata eller svar ingår i inlägget.
 
 `worker/src/discussions.mjs` skapar texten och anropar GitHubs Discussions-API. Forumrapporteringen börjar på dag 7, enligt `discussions.firstDay` i `config.json`. Durable Object sparar trådens URL separat från budgeten. En förbättrad lösning eller omkörning ger ingen ny tråd för samma dag.
 
@@ -302,8 +327,9 @@ Kontrollen provar **alla tre språk** med syntetisk testdata: isolering, tester,
 
 - Lämna `live`, `status` och `notify` avmarkerade för kod- och Dockerkontroller utan externa kontokontroller.
 - Markera bara `status` för att även läsa sparad budget/status och kontrollera modellåtkomst. Inga betalda svar genereras.
+- Markera bara `verify` för att slutföra publiceringen av sparad kod. Jobbet testar koden i Docker och jämför svaren med AoC. Det kan starta analysen och publicera en saknad forumrapport. Det kör ingen modell och skickar inga svar till AoC.
 - Markera `live` och låt `improve_day` stå på `none` för att lösa återstående släppta dagar och publicera koden. `live` har företräde framför `status`.
-- För att förbättra en färdig lösning: markera `live` och välj dagen i `improve_day`. Då körs **bara den dagen**, med den publicerade koden, aktuella instruktioner och dagens återstående budget. Båda delarna måste redan vara godkända och publicerade. Agenten verifierar svaren mot AoC:s tidigare godkännanden utan nya svarsinlämningar. Koden publiceras först när agenten har avslutat arbetet, testerna är gröna och båda svaren stämmer. Ett avbrutet förbättringsförsök ersätter inte den publicerade lösningen. Ingen ny forumtråd skapas.
+- För att förbättra en färdig lösning: markera `live` och välj dagen i `improve_day`. Då körs **bara den dagen**, med den publicerade koden, aktuella instruktioner och dagens återstående budget. Dagen måste redan vara godkänd och publicerad. Agenten verifierar svaren mot AoC:s tidigare godkännanden utan nya svarsinlämningar. Koden publiceras först när agenten har avslutat arbetet, testerna är gröna och alla registrerade svar stämmer. Ett avbrutet förbättringsförsök ersätter inte den publicerade lösningen. Ingen ny forumtråd skapas.
 
 ## Deploya Workern
 
@@ -333,7 +359,7 @@ SDK:ts `maxBudgetUsd` finns också som skydd, men den beständiga reservationen 
 
 Maximalt två inlämningsförsök per del sparas över omkörningar. Samma svar skickas inte igen. AoC:s väntetider respekteras och vid längre cooldown stannar jobbet. Agenten får högst 80 turer och 20 minuter per pussel. Körningar köas; de avbryter inte varandra.
 
-Vid ett stopp: läs jobbets felkod och kör sedan med `status` markerad och `live` avmarkerad. Rätta orsaken innan du startar om. En omkörning återanvänder publicerad agentkod och sparad budget, men inte den föregående runnerns privata arbetsfiler. Om både delarna är godkända och publicerade hoppar jobbet över dagen. Om pushen lyckades men analysstarten misslyckades räcker **Actions → Publicera Advent-lösningar → Run workflow** på `main`.
+Vid ett stopp: läs jobbets felkod och kör sedan med `status` markerad och `live` avmarkerad. Rätta orsaken innan du startar om. En omkörning återanvänder publicerad agentkod och sparad budget, men inte den föregående runnerns privata arbetsfiler. Om dagen är godkänd och publicerad hoppar jobbet över dagen. Om pushen lyckades men analysstarten misslyckades räcker **Actions → Publicera Advent-lösningar → Run workflow** på `main`.
 
 ## Var finns detaljerna?
 

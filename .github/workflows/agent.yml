@@ -6,6 +6,10 @@ on:
         description: "Kör Claude, lämna svar på AoC och pusha kod (högst 5 USD per pussel)"
         type: boolean
         default: false
+      verify:
+        description: "Verifiera och publicera sparad kod utan Claude eller nya AoC-svar"
+        type: boolean
+        default: false
       improve_day:
         description: "Förbättra en publicerad dag (kräver live; samma sparade budget)"
         type: choice
@@ -47,13 +51,16 @@ jobs:
         run: npm --prefix agent test && npm --prefix agent run plan
       - name: Kontrollera Docker med egen syntetisk testdata
         run: npm --prefix agent run test:docker
+      - name: Kontrollera körläge
+        if: inputs.verify && inputs.live
+        run: echo "Välj antingen verify eller live." && exit 1
       - name: Visa sparad status
         if: inputs.status && !inputs.live
         env:
           AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
         run: npm --prefix agent run status
       - name: Kontrollera Claude-åtkomst utan modellkörning
-        if: inputs.status || inputs.live
+        if: (inputs.status || inputs.live) && !inputs.verify
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: npm --prefix agent run check:provider
@@ -65,19 +72,25 @@ jobs:
           AOC_SESSION: ${{ secrets.AOC_SESSION }}
           AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
         run: npm --prefix agent run run
+      - name: Verifiera sparad kod mot AoC utan nya inlämningar
+        if: inputs.verify
+        env:
+          AOC_SESSION: ${{ secrets.AOC_SESSION }}
+          AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
+        run: node agent/runner/src/run.mjs --verify
       - name: Publicera verifierade lösningar och trigga analys
-        if: always() && inputs.live
+        if: always() && (inputs.live || inputs.verify)
         env:
           GH_TOKEN: ${{ github.token }}
           AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
         run: npm --prefix agent run publish
       - name: Rapportera färdiga lösningar i Agentspåret
-        if: always() && (inputs.live || inputs.notify)
+        if: always() && !(inputs.verify && inputs.live) && (inputs.live || inputs.notify || inputs.verify)
         env:
           AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
         run: npm --prefix agent run notify
       - name: Visa budget efter körningen
-        if: always() && inputs.live
+        if: always() && (inputs.live || inputs.verify)
         env:
           AGENT_WORKER_URL: ${{ vars.AGENT_WORKER_URL }}
         run: npm --prefix agent run status

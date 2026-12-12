@@ -224,11 +224,6 @@ pub fn solvePart1(allocator: std.mem.Allocator, input: []const u8) !i64 {
     return solveLevels(allocator, input, 9);
 }
 
-/// Part 2 text contains no further computation; the answer repeats part 1.
-pub fn solvePart2(allocator: std.mem.Allocator, input: []const u8) !i64 {
-    return solvePart1(allocator, input);
-}
-
 pub fn main() !void {
     const allocator = std.heap.page_allocator;
     const args = try std.process.argsAlloc(allocator);
@@ -238,13 +233,10 @@ pub fn main() !void {
     while (i + 1 < args.len) : (i += 1) {
         if (std.mem.eql(u8, args[i], "--part")) part = try std.fmt.parseInt(u8, args[i + 1], 10);
     }
+    if (part != 1) return error.InvalidPart;
     const input = try std.fs.File.stdin().readToEndAlloc(allocator, 1 << 24);
     defer allocator.free(input);
-    const ans = switch (part) {
-        1 => try solvePart1(allocator, input),
-        2 => try solvePart2(allocator, input),
-        else => return error.InvalidPart,
-    };
+    const ans = try solvePart1(allocator, input);
     var buf: [64]u8 = undefined;
     const s = try std.fmt.bufPrint(&buf, "{d}\n", .{ans});
     try std.fs.File.stdout().writeAll(s);

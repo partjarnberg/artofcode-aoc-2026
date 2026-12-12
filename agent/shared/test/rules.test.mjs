@@ -161,3 +161,18 @@ test("rejection settlement requires the request owner and an explicit HTTP error
   assert.equal(state.spent, 0);
   assert.deepEqual(state.reservations, {});
 });
+
+test("final star needs the final day, verified part one and the active lease", () => {
+  const final = { day: 12, op: "final_star" };
+  const start = transition(null, { op: "claim" }, "run");
+  assert.throws(() => transition(start, final, "run"), /invalid_final_star/);
+  const first = transition(start, { op: "approve", part: 1 }, "run");
+  assert.throws(() => transition(first, final, "other"), /lease_required/);
+  assert.throws(() => transition(first, { ...final, day: 11 }, "run"), /invalid_final_star/);
+  const published = { op: "published", commit: "a".repeat(40) };
+  assert.throws(() => transition(first, published, "run"), /not_complete/);
+  const done = transition(first, final, "run");
+  assert.deepEqual(done.approved, [1]);
+  assert.equal(transition(done, published, "run").published, published.commit);
+  assert.throws(() => transition(done, { op: "attempt", part: 2, hash: "a".repeat(64) }, "run"), /day_already_complete/);
+});

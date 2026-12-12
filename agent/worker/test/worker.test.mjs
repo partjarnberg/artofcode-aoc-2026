@@ -259,3 +259,15 @@ test("agent reconciles uncertain publication instead of creating duplicates", as
   assert.equal((await announceSolution(f.storage, f.env, 9, f.client)).url, f.url);
   assert.equal(calls, 1);
 });
+
+test("the finale report distinguishes two stars from two computations", async () => {
+  const f = discussionFixture();
+  await f.storage.put("day:12", { approved: [1], finalStar: true, published: "a".repeat(40) });
+  f.client.create = async (_, post) => {
+    assert.match(post.title, /Zig/);
+    assert.match(post.body, /ett beräknat svar/);
+    assert.doesNotMatch(post.title + post.body, /båda delarna/);
+    return { url: f.url };
+  };
+  assert.equal((await announceSolution(f.storage, f.env, 12, f.client)).status, "posted");
+});

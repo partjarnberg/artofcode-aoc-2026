@@ -22,7 +22,7 @@ test "single level straight corridor" {
 }
 
 test "two levels" {
-    // 9 cells wide => 8 steps
+    // 27 cells wide => 26 steps
     const r = try solution.solveLevels(std.testing.allocator, open_room, 2);
     try std.testing.expectEqual(@as(i64, 26), r);
 }

@@ -96,7 +96,7 @@ async function copyVerifiedSolution(git, item) {
   await checkPublishFiles(staged, languageForDay(item.day));
   await checkDestination(relative);
   await cp(staged, destination, { recursive: true, dereference: false });
-  if (item.complete) await removePartialConfiguration(destination);
+  if (item.parts.includes(2)) await removePartialConfiguration(destination);
   await git(["add", "--", relative]);
 }
 

@@ -1,6 +1,6 @@
 # Dag 12 – agentlösning
 
-Lösningen genererades autonomt av en automatiserad agent (utan mänsklig hjälp).
+Agenten skrev lösningen och testerna i Zig.
 
 ## Algoritm (del 1)
 - Varje rumstyp har fyra dörrar (vänster, topp, höger, botten) samt två virtuella noder: "valfri dörr på vänsterkanten" och "valfri dörr på högerkanten".
@@ -10,8 +10,9 @@ Lösningen genererades autonomt av en automatiserad agent (utan mänsklig hjälp
 - Komplexitet: ca 26 typer × 9 nivåer × 5 Dijkstra över n²·6 noder. Minne O(n²).
 - Antaganden som kontrolleras: exakt en dörr per sida, kvadratiska lika stora rum, udda storlek.
 
-## Del 2
-Del 2-texten innehåller ingen ny beräkning (bara berättelse). `solvePart2` återanvänder därför del 1-svaret; detta är en ärlig begränsning.
+## Finalen
+
+Advent of Code visar två stjärnor för dagen och ett enda registrerat svar. Programmet löser del 1. Det finns ingen andra beräkning, så `solution.json` anger `parts: [1]`.
 
 ## Tester
 Syntetiska tester med ett 3x3-rum med raka korridorer kontrollerar att avståndet blir bredden minus ett för nivå 1 och 2.
@@ -20,5 +21,4 @@ Syntetiska tester med ett 3x3-rum med raka korridorer kontrollerar att avstånde
 ```
 docker build -f days/12/agent/Dockerfile -t advent-day12-agent .
 docker run --rm -i advent-day12-agent --part 1 < /path/to/private/input.txt
-docker run --rm -i advent-day12-agent --part 2 < /path/to/private/input.txt
 ```

@@ -14,14 +14,33 @@ export function puzzlePage(html) {
   const puzzles = $("article.day-desc")
     .toArray()
     .map((element) => markdown.turndown($.html(element)));
-  const answers = $("p")
+  const answers = $("p").not("article p")
     .toArray()
     .filter((element) =>
       $(element).text().startsWith("Your puzzle answer was "),
     )
     .map((element) => $(element).find("code").text());
   if (!puzzles.length) throw new Error("puzzle_unavailable_or_session_expired");
-  return { puzzles, answers };
+  const complete = $("main p, main .day-success")
+    .not("article, article *")
+    .toArray()
+    .some((element) => $(element).text().replace(/\s+/g, " ").trim()
+      .startsWith("Both parts of this puzzle are complete!"));
+  const partTwoForm = $("form").has('input[name="level"][value="2"]');
+  const acceptsPartTwo = partTwoForm.find(
+    'input[name="answer"]:not([type]), input[name="answer"][type="text"]',
+  ).not("[disabled], [readonly], [hidden]").length > 0;
+  return { puzzles, answers, complete, acceptsPartTwo };
+}
+
+export function partTwoStatus(day, page) {
+  if (!page.answers[0]) return "locked";
+  if (page.answers[1]) return "accepted";
+  if (page.complete && day === config.lastDay &&
+      page.answers.length === 1 && !page.acceptsPartTwo)
+    return "complete_without_second_answer";
+  if (!page.complete && page.acceptsPartTwo && page.puzzles[1]) return "open";
+  return "unconfirmed";
 }
 export function submissionResult(html) {
   const text = load(html)("article").text();
@@ -105,12 +124,23 @@ export class Aoc {
     if (!this.page || refresh) this.page = puzzlePage(await this.request());
     return this.page;
   }
+  async partTwo() {
+    let page = await this.getPage();
+    if (partTwoStatus(this.day, page) === "unconfirmed")
+      page = await this.getPage(true);
+    const status = partTwoStatus(this.day, page);
+    if (status === "locked" || status === "unconfirmed")
+      throw new Error("aoc_completion_uncertain");
+    return status;
+  }
   async input() {
     if (this.cachedInput === null)
       this.cachedInput = await this.request("/input");
     return this.cachedInput;
   }
   async submit(part, answer) {
+    if (part === 2 && (await this.partTwo()) === "complete_without_second_answer")
+      return { status: "complete_without_second_answer" };
     const page = await this.getPage();
     if (page.answers[part - 1] !== undefined) {
       if (page.answers[part - 1] !== answer)
